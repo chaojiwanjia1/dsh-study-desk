@@ -87,6 +87,21 @@ window.__ModuleLoader__.load({
 [data-desk-skel-row]{height:34px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
 [data-desk-empty]{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:36px 20px;border:1px dashed var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));border-radius:12px;max-width:520px;margin:20px auto;}
 [data-desk-empty-t]{font-size:14px;font-weight:600;}
+[data-desk-mask]{position:fixed;inset:0;background:rgba(20,22,25,.42);display:flex;align-items:center;justify-content:center;z-index:60;}
+[data-desk-modal]{width:min(420px,90vw);background:var(--dsw-alias-bg-layer-1,#fff);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);}
+[data-desk-modal-f]{justify-content:flex-end;}
+[data-desk-outline]{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:start;}
+[data-desk-topics]{display:flex;flex-direction:column;gap:2px;border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:10px;padding:6px;}
+[data-desk-topic]{appearance:none;border:0;background:none;text-align:left;padding:8px 9px;border-radius:7px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-topic]:hover{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
+[data-desk-topic][data-on="1"]{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));color:var(--dsw-alias-label-primary,inherit);font-weight:600;}
+[data-desk-topic-t]{font-size:12.5px;}
+[data-desk-units]{display:flex;flex-direction:column;gap:8px;}
+[data-desk-unit]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}
+[data-desk-unit][data-current="1"]{border-color:color-mix(in srgb,currentColor 34%,transparent);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06));}
+[data-desk-unit-h]{display:flex;align-items:center;gap:8px;}
+[data-desk-unit-n]{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b949e);min-width:14px;font-variant-numeric:tabular-nums;}
+@media (max-width:900px){[data-desk-outline]{grid-template-columns:1fr;}}
 [data-desk-pre]{margin:0;font-size:11px;line-height:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;opacity:.72;}
 [data-bs-page]{display:flex;flex-direction:column;gap:16px;padding:2px 2px 40px;max-width:780px;}
 [data-bs-head]{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
@@ -1038,6 +1053,26 @@ window.__ModuleLoader__.load({
     }
     const STATUS = { done: '已学完', todo: '未开始', failed: '失败', skipped: '已跳过' }
 
+    // Electron 里 window.prompt 不可用，所以自带一个输入/确认弹层
+    function AskBox({ ask, setAsk }) {
+      const [val, setVal] = useState('')
+      useEffect(() => { setVal(ask ? (ask.value || '') : '') }, [ask])
+      if (!ask) return null
+      const close = () => setAsk(null)
+      const ok = () => { const v = ask.type === 'confirm' ? true : val.trim(); if (ask.type !== 'confirm' && !v) return; setAsk(null); ask.onOk(v) }
+      return h('div', { 'data-desk-mask': '', onClick: close },
+        h('div', { 'data-desk-modal': '', onClick: (e) => e.stopPropagation() },
+          h('div', { 'data-desk-label': '' }, ask.title),
+          ask.note ? h('div', { 'data-desk-note': '' }, ask.note) : null,
+          ask.type === 'confirm' ? null : h('input', {
+            'data-desk-input': '', value: val, placeholder: ask.placeholder || '', autoFocus: true,
+            onChange: (e) => setVal(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') ok() },
+          }),
+          h('div', { 'data-desk-row': '', 'data-desk-modal-f': '' },
+            h(DBtn, { onClick: close }, '取消'),
+            h(DBtn, { kind: ask.danger ? 'danger' : 'primary', onClick: ok }, ask.okText || '确定'))))
+    }
+
     // ---- 数据 ----
     function useStatus() {
       const [s, setS] = useState(null)
@@ -1089,7 +1124,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 内容库 ----
-    function LibraryPage() {
+    function LibraryPage({ setAsk }) {
       const [q, setQ] = useState('')
       const [kind, setKind] = useState('all')
       const [stat, setStat] = useState('all')
@@ -1192,15 +1227,18 @@ window.__ModuleLoader__.load({
 
       const bulk = sel.length ? h('div', { 'data-desk-bulk': '' },
         h('span', {}, '已选 ' + sel.length + ' 条'),
-        h(DBtn, { onClick: () => {
-          const t = window.prompt('给选中的条目加标签（空格分隔）', '')
-          if (t != null) act('tags', { add: t.split(/[,，\s]+/).filter(Boolean) })
-        } }, '加标签'),
-        h(DBtn, { onClick: () => {
-          const t = window.prompt('移除标签（空格分隔）', '')
-          if (t != null) act('tags', { remove: t.split(/[,，\s]+/).filter(Boolean) })
-        } }, '移除标签'),
-        h(DBtn, { kind: 'danger', onClick: () => { if (window.confirm('移除选中的 ' + sel.length + ' 条？视频会移出学习清单，资料会移出清单。')) act('remove') } }, '移除'),
+        h(DBtn, { onClick: () => setAsk({
+          title: '给选中的 ' + sel.length + ' 条加标签', placeholder: '空格分隔，例如：易错 高频考点',
+          okText: '加上', onOk: (v) => act('tags', { add: v.split(/[,，\s]+/).filter(Boolean) }),
+        }) }, '加标签'),
+        h(DBtn, { onClick: () => setAsk({
+          title: '移除标签', placeholder: '空格分隔', okText: '移除',
+          onOk: (v) => act('tags', { remove: v.split(/[,，\s]+/).filter(Boolean) }),
+        }) }, '移除标签'),
+        h(DBtn, { kind: 'danger', onClick: () => setAsk({
+          title: '移除选中的 ' + sel.length + ' 条？', note: '视频移出学习清单，资料移出清单，都不会删原文件。',
+          type: 'confirm', danger: true, okText: '移除', onOk: () => act('remove'),
+        }) }, '移除'),
         h(DBtn, { onClick: () => setSel([]) }, '取消')) : null
 
       const editor = edit ? h('div', { 'data-desk-editor': '' },
@@ -1215,8 +1253,89 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
     }
 
+    // ---- 目录 ----
+    function OutlinePage({ status, reload, setAsk }) {
+      const topics = (status && status.topics) || []
+      const [tid, setTid] = useState(topics[0] ? topics[0].id : '')
+      const [busy, setBusy] = useState('')
+      const [err, setErr] = useState('')
+      const topic = topics.find((t) => t.id === tid) || topics[0]
+      const plan = (topic && topic.plan) || []
+      const current = (topic && topic.progress && topic.progress.currentUnitId) || ''
+
+      useEffect(() => {
+        if (!tid && topics[0]) setTid(topics[0].id)
+      }, [topics, tid])
+
+      const call = async (body) => {
+        setBusy('1'); setErr('')
+        try {
+          await jpost('/plan', { topicId: topic.id, ...body })
+          reload()
+        } catch (e) { setErr(String(e.message || e)) } finally { setBusy('') }
+      }
+      const addUnit = () => setAsk({
+        title: '加一个单元', placeholder: '例如：时域分析', okText: '加上',
+        onOk: (v) => call({ action: 'add', title: v }),
+      })
+      if (!topics.length) {
+        return h(DEmpty, {
+          title: '还没有主题',
+          note: '主题是「数学必修一」这一层。建一个主题，AI 才能往里排单元、找课。',
+          action: h(DBtn, { kind: 'primary', onClick: () => { window.location.hash = '' } }, '去设置生成大纲'),
+        })
+      }
+      const left = h('div', { 'data-desk-topics': '' },
+        topics.map((t) => h('button', {
+          key: t.id, 'data-desk-topic': '', 'data-on': t.id === topic.id ? '1' : '0', type: 'button',
+          onClick: () => setTid(t.id),
+        },
+        h('span', { 'data-desk-topic-t': '' }, t.name),
+        h('span', { 'data-desk-note': '' }, ((t.progress && t.progress.done) || 0) + '/' + ((t.progress && t.progress.total) || 0)))))
+
+      const right = h('div', { 'data-desk-units': '' },
+        h('div', { 'data-desk-row': '' },
+          h('span', { 'data-desk-label': '' }, topic.name + ' · ' + plan.length + ' 个单元'),
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, { onClick: addUnit, disabled: !!busy }, '加单元'),
+            h(DBtn, { onClick: reload }, '刷新'))),
+        err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
+        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.id === current ? '1' : '0' },
+          h('div', { 'data-desk-unit-h': '' },
+            h('span', { 'data-desk-unit-n': '' }, String(i + 1)),
+            h('span', { 'data-desk-line-t': '' }, u.title),
+            h('span', { 'data-desk-status': '', 'data-s': u.status === 'done' ? 'done' : 'todo' }, u.status === 'done' ? '已学完' : '未开始'),
+            h('div', { 'data-desk-row': '' },
+              h('button', {
+                'data-desk-link': '', type: 'button', title: '设为当前单元',
+                onClick: () => call({ action: 'current', unitId: u.id }),
+              }, u.id === current ? '当前' : '设为当前'),
+              h('button', {
+                'data-desk-link': '', type: 'button', title: '改名',
+                onClick: () => setAsk({
+                  title: '改单元名', value: u.title, okText: '保存',
+                  onOk: (v) => call({ action: 'update', unitId: u.id, title: v }),
+                }),
+              }, '改名'),
+              h('button', {
+                'data-desk-link': '', type: 'button', title: '删除单元',
+                onClick: () => setAsk({
+                  title: '删除单元「' + u.title + '」？', note: '条目会回到未分类，不会删内容。', type: 'confirm',
+                  danger: true, okText: '删除', onOk: () => call({ action: 'remove', unitId: u.id }),
+                }),
+              }, '删除'))))
+        ) : h(DEmpty, { title: '这个主题还没有单元', note: '单元是「一章」这一层，条目挂在单元下面。', action: h(DBtn, { kind: 'primary', onClick: addUnit }, '加第一个单元') }))
+
+      return h('div', { 'data-desk-page': '' },
+        h('div', { 'data-desk-head': '' },
+          h('div', { 'data-desk-h1': '' }, '目录'),
+          h('div', { 'data-desk-sub': '' }, '主题 → 单元 → 条目。顺序就是学习顺序，「当前单元」决定今天先学哪一章。')),
+        h('div', { 'data-desk-outline': '' }, left, right))
+    }
+
     function DeskPage() {
       const [tab, setTab] = useState('today')
+      const [ask, setAsk] = useState(null)
       const { status, err, reload } = useStatus()
       const go = (t) => setTab(t)
       if (err) {
@@ -1233,9 +1352,11 @@ window.__ModuleLoader__.load({
             onClick: () => setTab(id),
           }, label))),
         tab === 'today' ? h(TodayPage, { status, reload })
-          : tab === 'library' ? h(LibraryPage)
-            : h('div', { 'data-desk-page': '' },
-                h(DEmpty, { title: '这一页还没接上', note: '目录 / 学习台 / 运行 三页正在做，先看「今日」和「内容库」。' })))
+          : tab === 'library' ? h(LibraryPage, { setAsk })
+            : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
+              : h('div', { 'data-desk-page': '' },
+                  h(DEmpty, { title: '这一页还没接上', note: '学习台与运行页正在做，先看「今日」「内容库」「目录」。' })),
+        h(AskBox, { ask, setAsk }))
     }
 
     return {
