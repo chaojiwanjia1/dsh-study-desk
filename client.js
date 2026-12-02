@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
 [data-desk-head]{display:flex;flex-direction:column;gap:3px;}
 [data-desk-h1]{font-size:19px;font-weight:650;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,inherit);}
 [data-desk-sub]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b949e);}
-[data-desk-card]{border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.18));border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;max-width:640px;}
+[data-desk-card]{border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;}
 [data-desk-label]{font-size:12px;font-weight:600;}
 [data-desk-note]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b949e);}
 [data-desk-shell]{display:flex;flex-direction:column;height:100%;box-sizing:border-box;}
@@ -1084,7 +1084,7 @@ window.__ModuleLoader__.load({
           notes.length
             ? notes.map((n) => h('div', { 'data-desk-line': '', key: n.id },
                 h('span', { 'data-desk-line-t': '' }, n.title || n.id),
-                h('span', { 'data-desk-note': '' }, (n.topicName || '') + ' · ' + (n.createdAt || '').slice(5, 16))))
+                h('span', { 'data-desk-note': '' }, (n.topicName || '') + ' · ' + String(n.createdAt || '').slice(5, 16).replace('T', ' '))))
             : h('div', { 'data-desk-note': '' }, '还没有笔记。学完一课会自动生成。')))
     }
 
