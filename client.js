@@ -87,6 +87,23 @@ window.__ModuleLoader__.load({
 [data-desk-skel-row]{height:34px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
 [data-desk-empty]{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:36px 20px;border:1px dashed var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));border-radius:12px;max-width:520px;margin:20px auto;}
 [data-desk-empty-t]{font-size:14px;font-weight:600;}
+[data-desk-study]{display:grid;grid-template-columns:210px minmax(0,1fr) 320px;gap:12px;align-items:start;}
+[data-desk-study-nav]{display:flex;flex-direction:column;gap:1px;border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:10px;padding:6px;max-height:70vh;overflow:auto;}
+[data-desk-nav-item]{appearance:none;border:0;background:none;text-align:left;padding:7px 8px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-nav-item]:hover{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
+[data-desk-nav-item][data-on="1"]{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));color:var(--dsw-alias-label-primary,inherit);font-weight:600;}
+[data-desk-nav-t]{font-size:12px;line-height:16px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+[data-desk-player]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;}
+[data-desk-iframe]{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000;}
+[data-desk-cover]{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in srgb,currentColor 8%,transparent);padding:20px;text-align:center;}
+[data-desk-cover-t]{font-size:13px;font-weight:600;}
+[data-desk-player-bar]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;flex-wrap:wrap;}
+[data-desk-notes]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;}
+[data-desk-textarea]{width:100%;min-height:340px;box-sizing:border-box;resize:vertical;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;padding:10px;font-size:12.5px;line-height:1.7;background:transparent;color:var(--dsw-alias-label-primary,inherit);outline:none;font-family:inherit;}
+[data-desk-textarea]:focus{border-color:color-mix(in srgb,currentColor 34%,transparent);}
+[data-desk-note][data-err]{color:var(--dsw-alias-label-error,#c4342b);}
+@media (max-width:1180px){[data-desk-study]{grid-template-columns:180px minmax(0,1fr);}[data-desk-notes]{grid-column:1/-1;}}
+@media (max-width:900px){[data-desk-study]{grid-template-columns:1fr;}}
 [data-desk-mask]{position:fixed;inset:0;background:rgba(20,22,25,.42);display:flex;align-items:center;justify-content:center;z-index:60;}
 [data-desk-modal]{width:min(420px,90vw);background:var(--dsw-alias-bg-layer-1,#fff);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);}
 [data-desk-modal-f]{justify-content:flex-end;}
@@ -1130,6 +1147,7 @@ window.__ModuleLoader__.load({
       const [stat, setStat] = useState('all')
       const [tag, setTag] = useState('')
       const [page, setPage] = useState(1)
+      const [loaded, setLoaded] = useState(false)
       const [data, setData] = useState(null)
       const [loading, setLoading] = useState(false)
       const [err, setErr] = useState('')
@@ -1253,6 +1271,111 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
     }
 
+    // ---- 学习台 ----
+    function StudyPage({ status }) {
+      const topics = (status && status.topics) || []
+      const topic = topics[0]
+      const [bvid, setBvid] = useState('')
+      const [note, setNote] = useState('')
+      const [saved, setSaved] = useState('')
+      const [dirty, setDirty] = useState(false)
+      const [busy, setBusy] = useState(false)
+      const [err, setErr] = useState('')
+      const [page, setPage] = useState(1)
+
+      const videos = useMemo(() => {
+        const q = []
+        for (const t of topics) for (const v of t.picks || []) q.push({ ...v, topicId: t.id })
+        return q
+      }, [status])
+
+      useEffect(() => {
+        if (!bvid && videos[0]) setBvid(videos[0].bvid)
+      }, [videos, bvid])
+
+      useEffect(() => {
+        if (!bvid) return
+        setErr(''); setSaved('')
+        jget('/note?bvid=' + encodeURIComponent(bvid))
+          .then((v) => { setNote(v.markdown || v.body || ''); setDirty(false) })
+          .catch(() => { setNote(''); setDirty(false) })
+      }, [bvid])
+
+      const cur = videos.find((v) => v.bvid === bvid)
+      const save = async () => {
+        if (!cur) return
+        setBusy(true); setErr('')
+        try {
+          const r = await jpost('/note/save', { topicId: cur.topicId, bvid, markdown: note })
+          setSaved('已保存 ' + (r.cards ? '· 新卡 ' + r.cards + ' 张' : '')); setDirty(false)
+        } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
+      }
+      const done = async () => {
+        if (!cur) return
+        setBusy(true)
+        try {
+          await jpost('/note/save', { topicId: cur.topicId, bvid, markdown: note })
+          await jpost('/config', { patch: {} }).catch(() => {})
+          setSaved('已标记学完')
+          setDirty(false)
+        } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
+      }
+
+      if (!videos.length) {
+        return h(DEmpty, {
+          title: '还没有可以学的视频',
+          note: '去「内容库」添加 B站 视频，或在「运行」页让 AI 按主题找课。',
+        })
+      }
+
+      const nav = h('div', { 'data-desk-study-nav': '' },
+        videos.map((v) => h('button', {
+          key: v.bvid, 'data-desk-nav-item': '', 'data-on': v.bvid === bvid ? '1' : '0', type: 'button',
+          onClick: () => { setBvid(v.bvid); setLoaded(false) },
+        },
+        h('span', { 'data-desk-nav-t': '' }, v.title || v.bvid),
+        h('span', { 'data-desk-note': '' }, dur(v.duration)))))
+
+      const player = h('div', { 'data-desk-player': '' },
+        loaded ? h('iframe', {
+          key: bvid + ':' + page,
+          src: 'https://player.bilibili.com/player.html?bvid=' + encodeURIComponent(bvid) + '&page=' + page + '&autoplay=0&danmaku=0&high_quality=1',
+          allowFullScreen: true, scrolling: 'no', frameBorder: '0',
+          'data-desk-iframe': '',
+        }) : h('div', { 'data-desk-cover': '' },
+          h('div', { 'data-desk-cover-t': '' }, cur ? cur.title : ''),
+          h('div', { 'data-desk-note': '' }, '播放器来自 B 站官方嵌入，不是搬运的视频。载入后不显示推荐流。'),
+          h(DBtn, { kind: 'primary', onClick: () => setLoaded(true) }, '载入 B站 播放器')),
+        h('div', { 'data-desk-player-bar': '' },
+          h('span', { 'data-desk-line-t': '' }, cur ? cur.title : ''),
+          h('div', { 'data-desk-row': '' },
+            (cur && cur.parts ? Array.from({ length: cur.parts }, (_, i) => i + 1) : [1]).map((p) => h(DChip, {
+              key: p, active: page === p, onClick: () => setPage(p),
+            }, 'P' + p)),
+            h(DBtn, { kind: 'primary', onClick: done, disabled: busy }, '标记学完'),
+            h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))))
+
+      const right = h('div', { 'data-desk-notes': '' },
+        h('div', { 'data-desk-row': '' },
+          h('span', { 'data-desk-label': '' }, '笔记'),
+          h('span', { 'data-desk-note': '' }, saved || (dirty ? '有未保存的改动' : '自动保存'))),
+        err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
+        h('textarea', {
+          'data-desk-textarea': '', value: note, spellCheck: false,
+          placeholder: '边看边记。学完点「标记学完」，笔记会存进 notes/。',
+          onChange: (e) => { setNote(e.target.value); setDirty(true) },
+        }),
+        h('div', { 'data-desk-row': '' },
+          h(DBtn, { kind: 'primary', onClick: save, disabled: busy || !dirty }, busy ? '保存中…' : '保存'),
+          h(DBtn, { onClick: () => { setBvid('') } }, '换一条')))
+
+      return h('div', { 'data-desk-page': '' },
+        h('div', { 'data-desk-head': '' },
+          h('div', { 'data-desk-h1': '' }, '学习台'),
+          h('div', { 'data-desk-sub': '' }, '左边目录、中间播放器、右边笔记。没有推荐流，学完一条再下一条。')),
+        h('div', { 'data-desk-study': '' }, nav, player, right))
+    }
+
     // ---- 目录 ----
     function OutlinePage({ status, reload, setAsk }) {
       const topics = (status && status.topics) || []
@@ -1261,7 +1384,7 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const topic = topics.find((t) => t.id === tid) || topics[0]
       const plan = (topic && topic.plan) || []
-      const current = (topic && topic.progress && topic.progress.currentUnitId) || ''
+      const currentName = (topic && topic.progress && topic.progress.current) || ''
 
       useEffect(() => {
         if (!tid && topics[0]) setTid(topics[0].id)
@@ -1300,7 +1423,7 @@ window.__ModuleLoader__.load({
             h(DBtn, { onClick: addUnit, disabled: !!busy }, '加单元'),
             h(DBtn, { onClick: reload }, '刷新'))),
         err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
-        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.id === current ? '1' : '0' },
+        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.title === currentName ? '1' : '0' },
           h('div', { 'data-desk-unit-h': '' },
             h('span', { 'data-desk-unit-n': '' }, String(i + 1)),
             h('span', { 'data-desk-line-t': '' }, u.title),
@@ -1309,7 +1432,7 @@ window.__ModuleLoader__.load({
               h('button', {
                 'data-desk-link': '', type: 'button', title: '设为当前单元',
                 onClick: () => call({ action: 'current', unitId: u.id }),
-              }, u.id === current ? '当前' : '设为当前'),
+              }, u.title === currentName ? '当前' : '设为当前'),
               h('button', {
                 'data-desk-link': '', type: 'button', title: '改名',
                 onClick: () => setAsk({
@@ -1354,8 +1477,9 @@ window.__ModuleLoader__.load({
         tab === 'today' ? h(TodayPage, { status, reload })
           : tab === 'library' ? h(LibraryPage, { setAsk })
             : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
-              : h('div', { 'data-desk-page': '' },
-                  h(DEmpty, { title: '这一页还没接上', note: '学习台与运行页正在做，先看「今日」「内容库」「目录」。' })),
+              : tab === 'study' ? h(StudyPage, { status })
+                : h('div', { 'data-desk-page': '' },
+                    h(DEmpty, { title: '运行页还没接上', note: '先看「今日」「内容库」「目录」「学习台」。' })),
         h(AskBox, { ask, setAsk }))
     }
 

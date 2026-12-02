@@ -745,9 +745,32 @@ export function apply(ctx, config) {
     }
 
     if (req.method === 'GET' && path === '/note') {
-      const id = String(url.searchParams.get('id') || '')
+      const id = String(url.searchParams.get('id') || url.searchParams.get('bvid') || '')
       const n = store.readNote(home, id)
       return n ? sendJson(res, 200, { ok: true, ...n }) : sendJson(res, 404, { ok: false, error: '没有这条笔记' })
+    }
+
+    if (req.method === 'POST' && path === '/note/save') {
+      const body = await readBody(req)
+      try {
+        const topic = store.findTopic(home, String(body.topicId || ''))
+        if (!topic) return sendJson(res, 400, { ok: false, error: '没有这个主题' })
+        const bvid = String(body.bvid || '').trim()
+        const rec = store.queueFor(home, topic.id).find((v) => v && v.bvid === bvid)
+        if (!rec) return sendJson(res, 404, { ok: false, error: '这个主题里没有这条视频' })
+        const unit = store.currentUnit(topic)
+        const saved = store.saveNote(home, {
+          topic,
+          unit,
+          info: { bvid, title: rec.title || bvid, up: rec.up || '', duration: rec.duration || 0 },
+          source: 'desk',
+          markdown: String(body.markdown || ''),
+          lesson: { summary: String(body.summary || ''), cards: [] },
+        })
+        return sendJson(res, 200, { ok: true, file: saved.file, note: saved.note, cards: saved.cards.length })
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
+      }
     }
 
     if (req.method === 'POST' && path === '/config') {
