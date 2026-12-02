@@ -1,14 +1,14 @@
 /**
- * dsh-bili-study —— 「B站学习」host 半端
+ * dsh-study-desk —— 「学习台」host 半端（fork 自 dsh-bili-study）
  * ============================================================================
  * 它是什么：
  *   1. 设置页「B站学习」：主题 / 学习计划 / 进度 / 笔记 / 资料 / 复习卡 / 一键「学一课」；
  *   2. 13 个工具：查进度、搜课、读字幕、自选视频、编辑单元、本地资料、存笔记、复习卡；
  *   3. 定时自动学：到点后自己找一条有字幕的视频，读进去、写笔记、出卡、写日报；
  *   4. 本地资料：加文件 / 扫文件夹 / 搜文件 → 抽文字 → 同一套笔记与复习卡；
- *   5. 一个最小权限 profile（bili-study）：自动学习轮只拿得到模型，拿不到文件/命令/网络。
+ *   5. 一个最小权限 profile（study-desk）：自动学习轮只拿得到模型，拿不到文件/命令/网络。
  *
- * 数据都在 $DSH_HOME/bili-study/，绝不写进插件包。
+ * 数据都在 $DSH_HOME/study-desk/，绝不写进插件包。
  * ============================================================================
  */
 import { loadHostDeps } from './lib/hostdeps.mjs'
@@ -27,7 +27,7 @@ import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
 import { appendLog, clamp, clockText, dayKey, dshHome, formatDuration, nowIso, parseClock, readJson, stateDir, writeJson } from './lib/paths.mjs'
 
-export const name = 'bili-study'
+export const name = 'study-desk'
 export const inject = ['webServer', 'tools', 'settings']
 
 export const Config = !z ? undefined : z.object({
@@ -51,7 +51,7 @@ export const Config = !z ? undefined : z.object({
   /** dsh 的 bin.js（留空 = 桌面版自动定位） */
   dshBin: z.string().default('').extra('volatile', true),
   /** 自动学习轮用哪个 profile */
-  headlessProfile: z.string().default('bili-study').extra('volatile', true),
+  headlessProfile: z.string().default('study-desk').extra('volatile', true),
   /** 指定模型（留空 = 用 profile 默认的 deepseek-account / deepseek-flash） */
   modelProvider: z.string().default('').extra('volatile', true),
   modelName: z.string().default('').extra('volatile', true),
@@ -78,7 +78,7 @@ const DEFAULTS = {
   pythonPath: '',
   credentialPath: '',
   dshBin: '',
-  headlessProfile: 'bili-study',
+  headlessProfile: 'study-desk',
   modelProvider: '',
   modelName: '',
   runTimeoutMinutes: 12,
@@ -101,7 +101,7 @@ export function apply(ctx, config) {
 
   const log = (msg) => {
     appendLog(home, msg)
-    try { ctx.logger?.info?.(`[bili-study] ${msg}`) } catch { /* 没有 logger 就算了 */ }
+    try { ctx.logger?.info?.(`[study-desk] ${msg}`) } catch { /* 没有 logger 就算了 */ }
   }
   for (const n of hostDeps.notes) log(n)
 
@@ -142,7 +142,7 @@ export function apply(ctx, config) {
     try { return ctx.settings?.describe?.() || [] } catch { return [] }
   }
   const settingsRow = () => settingsRows().find((r) => r && (
-    r.ns === 'bili-study' || r.id === 'bili-study' || String(r.ns || '').endsWith(':bili-study')
+    r.ns === 'study-desk' || r.id === 'study-desk' || String(r.ns || '').endsWith(':study-desk')
   ))
   const loadCfg = () => {
     const local = readJson(cfgFile, {}) || {}
@@ -939,7 +939,7 @@ export function apply(ctx, config) {
           sendJson(res, 500, { ok: false, error: String(e?.message ?? e) })
         }
       },
-    }), 'bili-study: /api/bili-study 路由')
+    }), 'study-desk: /api/bili-study 路由')
   } catch (e) {
     log('HTTP 路由没挂上：' + String(e?.message ?? e))
   }
@@ -972,7 +972,7 @@ export function apply(ctx, config) {
   }
   const timer = setInterval(() => { tick() }, 60_000)
   timer.unref?.()
-  ctx.effect(() => () => clearInterval(timer), 'bili-study: 定时器')
+  ctx.effect(() => () => clearInterval(timer), 'study-desk: 定时器')
   setTimeout(() => { tick() }, 8000).unref?.()
 
   // 铺好最小权限 profile（失败只记日志，不影响插件本身）

@@ -1,8 +1,8 @@
 # ============================================================================
-# dsh-bili-learn —— DSH bundle patch
+# dsh-study-desk —— DSH bundle patch
 # ============================================================================
-# 装进某个 profile 后，只要它的 `dsh.profile.bundles` 里列了 dsh-bili-learn，
-# 本插件就生效（设置页「B站学习」+ 13 个工具 + /api/bili-study 路由）。
+# 装进某个 profile 后，只要它的 `dsh.profile.bundles` 里列了 dsh-study-desk，
+# 本插件就生效（设置页「学习台」+ 13 个工具 + /api/bili-study 路由）。
 #
 #   dsh plugin --profile desktop add link:<本目录>
 #
@@ -10,6 +10,6 @@
 # ============================================================================
 
 - insert:
-    - id: bili-study
-      name: dsh-bili-learn
+    - id: study-desk
+      name: dsh-study-desk
       config: {}

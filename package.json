@@ -1,7 +1,7 @@
 {
-  "name": "dsh-bili-learn",
-  "version": "0.4.1",
-  "description": "DSH 插件：B站学习 —— 自己找课、读字幕学、写结构化笔记、出复习卡，按节奏每天学一点。",
+  "name": "dsh-study-desk",
+  "version": "0.1.0",
+  "description": "DSH 插件：学习台（fork 自 dsh-bili-study）—— B站课程与本地资料收进目录，每天学一条、留笔记、出复习卡。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -15,11 +15,11 @@
   "author": "jin-ni",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jin-ni/dsh-bili-study.git"
+    "url": "git+https://github.com/chaojiwanjia1/dsh-study-desk.git"
   },
-  "homepage": "https://github.com/jin-ni/dsh-bili-study#readme",
+  "homepage": "https://github.com/chaojiwanjia1/dsh-study-desk#readme",
   "bugs": {
-    "url": "https://github.com/jin-ni/dsh-bili-study/issues"
+    "url": "https://github.com/chaojiwanjia1/dsh-study-desk/issues"
   },
   "type": "module",
   "main": "index.js",
@@ -75,5 +75,11 @@
         "@deepseek-ai/dsh-client-ui-settings-plugins"
       ]
     }
-  }
+  },
+  "contributors": [
+    {
+      "name": "chaojiwanjia1",
+      "url": "https://github.com/chaojiwanjia1"
+    }
+  ]
 }

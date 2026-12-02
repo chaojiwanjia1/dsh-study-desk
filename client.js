@@ -1,5 +1,5 @@
 /**
- * dsh-bili-learn —— 浏览器半端（设置页「B站学习」）
+ * dsh-study-desk —— 浏览器半端（设置页「学习台」）
  * ============================================================================
  * client bundle 是自注册脚本（不是 ESM）：
  *   window.__ModuleLoader__.load({ id: '<包名>', factory: (require) => ({ inject, apply }) })
@@ -7,7 +7,7 @@
  * ============================================================================
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-bili-learn',
+  id: 'dsh-study-desk',
   factory: (require) => {
     const React = require('react')
     const h = React.createElement
@@ -241,7 +241,7 @@ window.__ModuleLoader__.load({
           pythonPath: c.pythonPath || '', credentialPath: c.credentialPath || '',
           filesDir: c.filesDir || '',
           modelProvider: c.modelProvider || '', modelName: c.modelName || '',
-          dshBin: c.dshBin || '', headlessProfile: c.headlessProfile || 'bili-study',
+          dshBin: c.dshBin || '', headlessProfile: c.headlessProfile || 'study-desk',
         })
       }, [st, draftCfg])
 
@@ -920,7 +920,7 @@ window.__ModuleLoader__.load({
           h('div', { 'data-bs-grid': '' },
             Field({ label: 'pythonPath（可空）' }, h('input', { 'data-bs-input': '', value: draftCfg?.pythonPath ?? '', onChange: (e) => setC('pythonPath', e.target.value) })),
             Field({ label: 'credentialPath（可空）' }, h('input', { 'data-bs-input': '', value: draftCfg?.credentialPath ?? '', onChange: (e) => setC('credentialPath', e.target.value) })),
-            Field({ label: 'headlessProfile' }, h('input', { 'data-bs-input': '', value: draftCfg?.headlessProfile ?? 'bili-study', onChange: (e) => setC('headlessProfile', e.target.value) })),
+            Field({ label: 'headlessProfile' }, h('input', { 'data-bs-input': '', value: draftCfg?.headlessProfile ?? 'study-desk', onChange: (e) => setC('headlessProfile', e.target.value) })),
             Field({ label: 'dshBin（可空）' }, h('input', { 'data-bs-input': '', value: draftCfg?.dshBin ?? '', onChange: (e) => setC('dshBin', e.target.value) }))),
           h('div', { 'data-bs-note': '' }, '凭证用来读 B 站 AI 字幕。没有它，绝大多数视频会被当成「没有字幕」跳过。')),
 
@@ -943,10 +943,10 @@ window.__ModuleLoader__.load({
       inject: ['slots'],
       apply(ctx) {
         const style = document.createElement('style')
-        style.setAttribute('data-plugin-css', 'dsh-bili-learn')
+        style.setAttribute('data-plugin-css', 'dsh-study-desk')
         style.textContent = CSS
         document.head.appendChild(style)
-        ctx.effect(() => () => style.remove(), 'dsh-bili-learn: 设置页样式')
+        ctx.effect(() => () => style.remove(), 'dsh-study-desk: 设置页样式')
 
         const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots
         if (!slots) return

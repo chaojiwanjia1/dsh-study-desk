@@ -1,7 +1,8 @@
-# B站学习（dsh-bili-learn）
+# 学习台（dsh-study-desk）
 
-> 包名：`dsh-bili-learn`；GitHub 仓库名仍是 `jin-ni/dsh-bili-study`。
-> npm 上的 `dsh-bili-study` 是别人的另一个插件，别装错。
+> fork 自 [jin-ni/dsh-bili-study](https://github.com/jin-ni/dsh-bili-study)（MIT），保留其内核与许可声明。
+> 本 fork：包名 `dsh-study-desk`、挂载 id `study-desk`、数据目录 `~/.dsh/study-desk/`、自动轮 profile `study-desk`。
+> 与原插件可同时安装，数据互不覆盖。改造清单见 [FORK.md](FORK.md)。
 
 一个 DSH 插件：**自己找课 / 读本地资料 → 读进去 → 写结构化笔记 → 出复习卡**，按节奏每天学一点。
 **学习内容、单元、看哪条视频、读哪份文件都由你定**；不想选的时候它才自己找。
