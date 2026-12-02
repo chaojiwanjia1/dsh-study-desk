@@ -25,6 +25,7 @@ import * as bili from './lib/bili.mjs'
 import * as files from './lib/files.mjs'
 import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
+import * as desk from './lib/desk.mjs'
 import { appendLog, clamp, clockText, dayKey, dshHome, formatDuration, nowIso, parseClock, readJson, stateDir, writeJson } from './lib/paths.mjs'
 
 export const name = 'study-desk'
@@ -695,6 +696,41 @@ export function apply(ctx, config) {
     refreshCfg()
 
     if (req.method === 'GET' && path === '/status') return sendJson(res, 200, status())
+
+    if (req.method === 'GET' && path === '/content') {
+      const q = (k, d = '') => String(url.searchParams.get(k) || d)
+      const r = desk.query(home, {
+        q: q('q'),
+        kind: q('kind', 'all'),
+        status: q('status', 'all'),
+        tag: q('tag'),
+        sort: q('sort', 'recent'),
+        page: clamp(Number(url.searchParams.get('page')) || 1, 1, 9999),
+        pageSize: clamp(Number(url.searchParams.get('pageSize')) || 8, 1, 100),
+      })
+      return sendJson(res, 200, { ok: true, ...r, tags: desk.allTags(home) })
+    }
+
+    if (req.method === 'POST' && path === '/content/tags') {
+      const body = await readBody(req)
+      try {
+        const out = desk.setTags(home, body || {})
+        return sendJson(res, 200, { ok: true, ...out })
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
+      }
+    }
+
+    if (req.method === 'POST' && path === '/content/bulk') {
+      const body = await readBody(req)
+      try {
+        const kind = body && body.op === 'remove' ? 'remove' : 'tags'
+        const out = kind === 'remove' ? desk.bulkRemove(home, body || {}) : desk.bulkSetTags(home, body || {})
+        return sendJson(res, 200, { ok: true, ...out })
+      } catch (e) {
+        return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
+      }
+    }
 
     if (req.method === 'GET' && path === '/run') return sendJson(res, 200, { ok: true, run: store.readRun(home) })
 

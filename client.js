@@ -35,6 +35,58 @@ window.__ModuleLoader__.load({
 [data-desk-card]{border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.18));border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;max-width:640px;}
 [data-desk-label]{font-size:12px;font-weight:600;}
 [data-desk-note]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b949e);}
+[data-desk-shell]{display:flex;flex-direction:column;height:100%;box-sizing:border-box;}
+[data-desk-tabs]{display:flex;gap:2px;padding:10px 24px 0;border-bottom:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.18));flex:0 0 auto;}
+[data-desk-tab]{appearance:none;border:0;background:none;padding:7px 10px 9px;border-radius:7px 7px 0 0;font-size:12.5px;color:var(--dsw-alias-label-tertiary,#8b949e);cursor:pointer;}
+[data-desk-tab]:hover{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-tab][data-on="1"]{color:var(--dsw-alias-label-primary,inherit);font-weight:600;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.12));}
+[data-desk-page]{display:flex;flex-direction:column;gap:14px;padding:18px 24px 40px;flex:1 1 auto;min-height:0;overflow:auto;}
+[data-desk-grid]{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;align-items:start;}
+[data-desk-grid] > [data-desk-card]:last-child{grid-column:1/-1;}
+@media (max-width:1080px){[data-desk-grid]{grid-template-columns:1fr;}[data-desk-grid] > [data-desk-card]:last-child{grid-column:auto;}}
+[data-desk-card]{border:1px solid color-mix(in srgb,currentColor 13%,transparent);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;}
+[data-desk-card-h]{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+[data-desk-big]{font-size:32px;line-height:1.1;font-weight:650;letter-spacing:-.02em;}
+[data-desk-row]{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+[data-desk-line]{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);}
+[data-desk-line]:first-of-type{border-top:0;}
+[data-desk-line-t]{font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+[data-desk-btn]{appearance:none;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;}
+[data-desk-btn]:hover{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.12));}
+[data-desk-btn][disabled]{opacity:.45;cursor:not-allowed;}
+[data-desk-btn][data-kind="primary"]{background:var(--dsw-alias-label-primary,#1f2328);color:var(--dsw-alias-bg-layer-1,#fff);border-color:transparent;}
+[data-desk-btn][data-kind="primary"]:hover{opacity:.9;}
+[data-desk-btn][data-kind="danger"]{color:var(--dsw-alias-label-error,#c4342b);border-color:var(--dsw-alias-label-error,rgba(196,52,43,.5));}
+[data-desk-chip]{appearance:none;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.24));background:none;color:var(--dsw-alias-label-secondary,inherit);border-radius:999px;padding:3px 9px;font-size:11.5px;cursor:pointer;}
+[data-desk-chip][data-on="1"]{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.16));color:var(--dsw-alias-label-primary,inherit);font-weight:600;}
+[data-desk-tools]{display:flex;flex-direction:column;gap:8px;}
+[data-desk-tools] > [data-desk-row]{flex-wrap:nowrap;}
+[data-desk-tools] [data-desk-input]{flex:1 1 auto;}
+[data-desk-chips]{display:flex;gap:6px;flex-wrap:wrap;}
+[data-desk-input]{width:100%;box-sizing:border-box;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.24));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:7px 10px;font-size:12.5px;outline:none;}
+[data-desk-input]:focus{border-color:var(--dsw-alias-label-secondary,rgba(128,128,128,.6));}
+[data-desk-table]{border:1px solid color-mix(in srgb,currentColor 13%,transparent);border-radius:12px;overflow:hidden;}
+[data-desk-tr]{display:grid;grid-template-columns:28px minmax(0,1fr) 64px 84px 150px;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);font-size:12px;}
+[data-desk-tr]:first-child{border-top:0;}
+[data-desk-tr][data-head="1"]{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b949e);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06));}
+[data-desk-check]{display:flex;justify-content:center;}
+[data-desk-check] input{accent-color:var(--dsw-alias-label-primary,#1f2328);}
+[data-desk-c-title]{display:flex;flex-direction:column;gap:2px;min-width:0;}
+[data-desk-mono]{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-status]{font-size:11.5px;padding:2px 7px;border-radius:999px;justify-self:start;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.12));color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-status][data-s="done"]{background:rgba(47,107,63,.14);color:#2f6b3f;font-weight:600;}
+[data-desk-status][data-s="failed"]{background:rgba(196,52,43,.12);color:#c4342b;font-weight:600;}
+[data-desk-tags]{display:flex;gap:4px;align-items:center;flex-wrap:wrap;}
+[data-desk-tag]{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));color:var(--dsw-alias-label-secondary,inherit);}
+[data-desk-link]{appearance:none;border:0;background:none;color:var(--dsw-alias-label-tertiary,#8b949e);font-size:11px;cursor:pointer;padding:0 2px;}
+[data-desk-link]:hover{color:var(--dsw-alias-label-primary,inherit);}
+[data-desk-bulk]{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));font-size:12px;flex-wrap:wrap;}
+[data-desk-editor]{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.22));border-radius:10px;background:var(--dsw-alias-bg-layer-1,transparent);}
+[data-desk-pager]{display:flex;gap:8px;align-items:center;justify-content:flex-end;}
+[data-desk-skel]{display:flex;flex-direction:column;gap:8px;}
+[data-desk-skel-row]{height:34px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
+[data-desk-empty]{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:36px 20px;border:1px dashed var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));border-radius:12px;max-width:520px;margin:20px auto;}
+[data-desk-empty-t]{font-size:14px;font-weight:600;}
 [data-desk-pre]{margin:0;font-size:11px;line-height:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;opacity:.72;}
 [data-bs-page]{display:flex;flex-direction:column;gap:16px;padding:2px 2px 40px;max-width:780px;}
 [data-bs-head]{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
@@ -957,23 +1009,233 @@ window.__ModuleLoader__.load({
       h('path', { d: 'M20 5.5A1.5 1.5 0 0 0 18.5 4H15a3 3 0 0 0-3 3v12a1.5 1.5 0 0 1 1.5-1.5H20Z' }))
     }
 
-    function DeskPage() {
-      const [s, setS] = React.useState(null)
-      const [err, setErr] = React.useState('')
-      React.useEffect(() => {
-        let alive = true
-        jget('/status').then((v) => { if (alive) setS(v) }).catch((e) => { if (alive) setErr(String(e.message || e)) })
-        return () => { alive = false }
+    // ---- 组件基元（只用宿主 token，不引第三方组件库）----
+    const { useState, useEffect, useCallback, useMemo } = React
+
+    function DBtn({ children, onClick, kind, disabled, title }) {
+      return h('button', {
+        'data-desk-btn': '', 'data-kind': kind || 'plain', onClick, disabled, title, type: 'button',
+      }, children)
+    }
+    function DChip({ children, active, onClick }) {
+      return h('button', { 'data-desk-chip': '', 'data-on': active ? '1' : '0', onClick, type: 'button' }, children)
+    }
+    function DCard({ title, extra, children }) {
+      return h('div', { 'data-desk-card': '' },
+        (title || extra) ? h('div', { 'data-desk-card-h': '' }, title ? h('span', { 'data-desk-label': '' }, title) : null, extra || null) : null,
+        children)
+    }
+    function DEmpty({ title, note, action }) {
+      return h('div', { 'data-desk-empty': '' },
+        h('div', { 'data-desk-empty-t': '' }, title),
+        note ? h('div', { 'data-desk-note': '' }, note) : null,
+        action || null)
+    }
+    const dur = (s) => {
+      const m = Math.floor((Number(s) || 0) / 60)
+      const r = Math.round((Number(s) || 0) % 60)
+      return m + ':' + String(r).padStart(2, '0')
+    }
+    const STATUS = { done: '已学完', todo: '未开始', failed: '失败', skipped: '已跳过' }
+
+    // ---- 数据 ----
+    function useStatus() {
+      const [s, setS] = useState(null)
+      const [err, setErr] = useState('')
+      const load = useCallback(() => {
+        jget('/status').then(setS).catch((e) => setErr(String(e.message || e)))
       }, [])
-      return h('div', { 'data-desk-page': '' },
-        h('div', { 'data-desk-head': '' },
-          h('div', { 'data-desk-h1': '' }, '学习台'),
-          h('div', { 'data-desk-sub': '' }, err ? '连接失败：' + err : s ? '已连上插件后端' : '正在读取状态…')),
-        h('div', { 'data-desk-body': '' },
-          h('div', { 'data-desk-card': '' },
-            h('div', { 'data-desk-label': '' }, '这一步只验证槽位'),
-            h('div', { 'data-desk-note': '' }, '侧栏图标指向 main 槽位；六页界面接下来填进来。'),
-            s ? h('pre', { 'data-desk-pre': '' }, JSON.stringify(s, null, 2).slice(0, 600)) : null)))
+      useEffect(() => { load() }, [load])
+      return { status: s, err, reload: load }
+    }
+
+    // ---- 今日 ----
+    function TodayPage({ status, reload }) {
+      const [notes, setNotes] = useState([])
+      useEffect(() => { jget('/notes?limit=3').then((v) => setNotes(v.notes || [])).catch(() => {}) }, [status])
+      const st = status ? status.state || {} : {}
+      const cards = status ? status.cards || {} : {}
+      const topic = status && status.topics && status.topics[0]
+      const plan = (topic && topic.plan) || []
+      const nextUp = plan.filter((p) => p.status !== 'done').slice(0, 3)
+      const todayLearned = st.day === (status && status.today) ? st.learnedToday || 0 : 0
+
+      if (!status) return h(DEmpty, { title: '正在读取状态…' })
+      if (!status.topics || !status.topics.length) {
+        return h(DEmpty, {
+          title: '还没有主题',
+          note: '先去「目录」建一个主题，或到「设置」用 AI 生成一份大纲。',
+        })
+      }
+      return h('div', { 'data-desk-grid': '' },
+        h(DCard, { title: '今日', extra: h(DBtn, { kind: 'primary', onClick: () => go('study') }, '学一课') },
+          h('div', { 'data-desk-big': '' }, todayLearned),
+          h('div', { 'data-desk-note': '' }, '今天学了 ' + todayLearned + ' 条 · 近 ' + (st.minutesToday || 0) + ' 分钟 · 连续 ' + (st.streak || 0) + ' 天'),
+          h('div', { 'data-desk-row': '' },
+            h('span', { 'data-desk-note': '' }, '主题：' + topic.name),
+            h('span', { 'data-desk-note': '' }, '笔记 ' + (st.totalNotes || 0) + ' 条 · 待复习 ' + (cards.due || 0) + ' 张'))),
+        h(DCard, { title: '接下来' },
+          nextUp.length
+            ? nextUp.map((u) => h('div', { 'data-desk-line': '', key: u.id },
+                h('span', { 'data-desk-line-t': '' }, u.title),
+                h('span', { 'data-desk-note': '' }, STATUS[u.status] || u.status)))
+            : h('div', { 'data-desk-note': '' }, '这个主题的单元都学完了。到「目录」加新单元，或换一个主题。')),
+        h(DCard, { title: '最近笔记' },
+          notes.length
+            ? notes.map((n) => h('div', { 'data-desk-line': '', key: n.id },
+                h('span', { 'data-desk-line-t': '' }, n.title || n.id),
+                h('span', { 'data-desk-note': '' }, (n.topicName || '') + ' · ' + (n.createdAt || '').slice(5, 16))))
+            : h('div', { 'data-desk-note': '' }, '还没有笔记。学完一课会自动生成。')))
+    }
+
+    // ---- 内容库 ----
+    function LibraryPage() {
+      const [q, setQ] = useState('')
+      const [kind, setKind] = useState('all')
+      const [stat, setStat] = useState('all')
+      const [tag, setTag] = useState('')
+      const [page, setPage] = useState(1)
+      const [data, setData] = useState(null)
+      const [loading, setLoading] = useState(false)
+      const [err, setErr] = useState('')
+      const [sel, setSel] = useState([])
+      const [edit, setEdit] = useState(null)
+      const [tagsDraft, setTagsDraft] = useState('')
+
+      const load = useCallback(() => {
+        setLoading(true); setErr('')
+        const p = new URLSearchParams({ q, kind, status: stat, tag, page: String(page), pageSize: '8' })
+        jget('/content?' + p.toString())
+          .then((v) => setData(v))
+          .catch((e) => setErr(String(e.message || e)))
+          .finally(() => setLoading(false))
+      }, [q, kind, stat, tag, page])
+      useEffect(() => { load() }, [load])
+
+      const rows = (data && data.rows) || []
+      const tags = (data && data.tags) || []
+      const toggle = (ref) => setSel((s) => (s.includes(ref) ? s.filter((x) => x !== ref) : s.concat(ref)))
+      const kindOfSel = rows.find((r) => sel.includes(r.ref))
+      const act = async (op, payload) => {
+        try {
+          await jpost('/content/bulk', { op, kind: (kindOfSel && kindOfSel.kind) || 'video', refs: sel, ...payload })
+          setSel([]); load()
+        } catch (e) { setErr(String(e.message || e)) }
+      }
+      const saveTag = async () => {
+        if (!edit) return
+        try {
+          await jpost('/content/tags', { kind: edit.kind, ref: edit.ref, tags: tagsDraft.split(/[,，\s]+/).filter(Boolean) })
+          setEdit(null); load()
+        } catch (e) { setErr(String(e.message || e)) }
+      }
+
+      const head = h('div', { 'data-desk-head': '' },
+        h('div', { 'data-desk-h1': '' }, '内容库'),
+        h('div', { 'data-desk-sub': '' }, '视频和本地资料都在这里。一条内容只属于一个单元，未分类的单独列。'))
+
+      const toolbar = h('div', { 'data-desk-tools': '' },
+        h('div', { 'data-desk-row': '' },
+          h('input', {
+            'data-desk-input': '', value: q, placeholder: '搜标题、BV 号、路径、标签',
+            onChange: (e) => { setQ(e.target.value); setPage(1) },
+          }),
+          h(DBtn, { kind: 'primary', onClick: () => setEdit({ kind: 'video', ref: '', tags: [] }) }, '添加内容')),
+        h('div', { 'data-desk-chips': '' },
+          ['all', 'video', 'file'].map((k) => h(DChip, {
+            key: k, active: kind === k, onClick: () => { setKind(k); setPage(1) },
+          }, k === 'all' ? '全部' : k === 'video' ? '视频' : '资料')),
+          ['all', 'todo', 'done', 'failed'].map((k) => h(DChip, {
+            key: k, active: stat === k, onClick: () => { setStat(k); setPage(1) },
+          }, k === 'all' ? '全部状态' : STATUS[k]))),
+        tags.length ? h('div', { 'data-desk-chips': '' },
+          h(DChip, { active: !tag, onClick: () => { setTag(''); setPage(1) } }, '全部标签'),
+          tags.slice(0, 12).map((t) => h(DChip, { key: t.tag, active: tag === t.tag, onClick: () => { setTag(t.tag); setPage(1) } }, t.tag + ' ' + t.count))) : null)
+
+      const table = loading && !rows.length
+        ? h('div', { 'data-desk-skel': '' }, [0, 1, 2, 3].map((i) => h('div', { key: i, 'data-desk-skel-row': '' })))
+        : err
+          ? h(DEmpty, { title: '读取失败', note: err, action: h(DBtn, { onClick: load }, '重试') })
+          : !rows.length
+            ? h(DEmpty, {
+                title: q || tag || kind !== 'all' || stat !== 'all' ? '没有匹配的内容' : '还没有任何学习内容',
+                note: q || tag || kind !== 'all' || stat !== 'all'
+                  ? '换个关键词，或清掉筛选条件。'
+                  : '视频从 B站 收藏夹或单条链接进来，资料从本地文件夹进来。',
+                action: h(DBtn, { kind: 'primary', onClick: () => setEdit({ kind: 'video', ref: '', tags: [] }) }, '添加内容'),
+              })
+            : h('div', { 'data-desk-table': '' },
+                h('div', { 'data-desk-tr': '', 'data-head': '1' },
+                  h('span', { 'data-desk-check': '' }),
+                  h('span', {}, '标题'), h('span', {}, '时长'), h('span', {}, '状态'), h('span', {}, '标签')),
+                rows.map((r) => h('div', { 'data-desk-tr': '', key: r.kind + ':' + r.ref },
+                  h('span', { 'data-desk-check': '' },
+                    h('input', { type: 'checkbox', checked: sel.includes(r.ref), onChange: () => toggle(r.ref) })),
+                  h('span', { 'data-desk-c-title': '' },
+                    h('span', { 'data-desk-line-t': '' }, r.title),
+                    h('span', { 'data-desk-note': '' }, r.kind === 'video' ? r.ref : (r.sub || ''))),
+                  h('span', { 'data-desk-mono': '' }, r.kind === 'video' ? dur(r.duration) : (r.pages ? r.pages + ' 页' : '—')),
+                  h('span', { 'data-desk-status': '', 'data-s': r.status }, STATUS[r.status] || r.status),
+                  h('span', { 'data-desk-tags': '' },
+                    r.tags.length
+                      ? r.tags.map((t) => h('span', { key: t, 'data-desk-tag': '' }, t))
+                      : h('span', { 'data-desk-note': '' }, '—'),
+                    h('button', {
+                      'data-desk-link': '', type: 'button', title: '编辑标签',
+                      onClick: () => { setEdit(r); setTagsDraft(r.tags.join(' ')) },
+                    }, '改')))))
+
+      const pager = data && data.pages > 1 ? h('div', { 'data-desk-pager': '' },
+        h(DBtn, { disabled: page <= 1, onClick: () => setPage(page - 1) }, '上一页'),
+        h('span', { 'data-desk-note': '' }, page + ' / ' + data.pages + ' · 共 ' + data.total + ' 条'),
+        h(DBtn, { disabled: page >= data.pages, onClick: () => setPage(page + 1) }, '下一页')) : null
+
+      const bulk = sel.length ? h('div', { 'data-desk-bulk': '' },
+        h('span', {}, '已选 ' + sel.length + ' 条'),
+        h(DBtn, { onClick: () => {
+          const t = window.prompt('给选中的条目加标签（空格分隔）', '')
+          if (t != null) act('tags', { add: t.split(/[,，\s]+/).filter(Boolean) })
+        } }, '加标签'),
+        h(DBtn, { onClick: () => {
+          const t = window.prompt('移除标签（空格分隔）', '')
+          if (t != null) act('tags', { remove: t.split(/[,，\s]+/).filter(Boolean) })
+        } }, '移除标签'),
+        h(DBtn, { kind: 'danger', onClick: () => { if (window.confirm('移除选中的 ' + sel.length + ' 条？视频会移出学习清单，资料会移出清单。')) act('remove') } }, '移除'),
+        h(DBtn, { onClick: () => setSel([]) }, '取消')) : null
+
+      const editor = edit ? h('div', { 'data-desk-editor': '' },
+        h('div', { 'data-desk-label': '' }, edit.ref ? '编辑标签：' + (edit.title || edit.ref) : '添加内容'),
+        edit.ref
+          ? h('input', { 'data-desk-input': '', value: tagsDraft, placeholder: '标签，空格分隔，最多 5 个', onChange: (e) => setTagsDraft(e.target.value) })
+          : h('div', { 'data-desk-note': '' }, '先把内容加进清单（B站 链接 / 收藏夹 / 本地资料），再加标签。'),
+        h('div', { 'data-desk-row': '' },
+          edit.ref ? h(DBtn, { kind: 'primary', onClick: saveTag }, '保存') : null,
+          h(DBtn, { onClick: () => setEdit(null) }, edit.ref ? '取消' : '知道了'))) : null
+
+      return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
+    }
+
+    function DeskPage() {
+      const [tab, setTab] = useState('today')
+      const { status, err, reload } = useStatus()
+      const go = (t) => setTab(t)
+      if (err) {
+        return h('div', { 'data-desk-page': '' },
+          h(DEmpty, { title: '连不上插件后端', note: err, action: h(DBtn, { onClick: reload }, '重试') }))
+      }
+      const tabs = [
+        ['today', '今日'], ['library', '内容库'], ['outline', '目录'], ['study', '学习台'], ['run', '运行'],
+      ]
+      return h('div', { 'data-desk-shell': '' },
+        h('div', { 'data-desk-tabs': '' },
+          tabs.map(([id, label]) => h('button', {
+            key: id, 'data-desk-tab': '', 'data-on': tab === id ? '1' : '0', type: 'button',
+            onClick: () => setTab(id),
+          }, label))),
+        tab === 'today' ? h(TodayPage, { status, reload })
+          : tab === 'library' ? h(LibraryPage)
+            : h('div', { 'data-desk-page': '' },
+                h(DEmpty, { title: '这一页还没接上', note: '目录 / 学习台 / 运行 三页正在做，先看「今日」和「内容库」。' })))
     }
 
     return {
