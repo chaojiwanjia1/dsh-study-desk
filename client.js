@@ -28,6 +28,14 @@ window.__ModuleLoader__.load({
     }))
 
     const CSS = `
+[data-desk-page]{display:flex;flex-direction:column;gap:14px;padding:22px 24px 40px;height:100%;box-sizing:border-box;overflow:auto;}
+[data-desk-head]{display:flex;flex-direction:column;gap:3px;}
+[data-desk-h1]{font-size:19px;font-weight:650;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,inherit);}
+[data-desk-sub]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b949e);}
+[data-desk-card]{border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.18));border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;max-width:640px;}
+[data-desk-label]{font-size:12px;font-weight:600;}
+[data-desk-note]{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b949e);}
+[data-desk-pre]{margin:0;font-size:11px;line-height:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;opacity:.72;}
 [data-bs-page]{display:flex;flex-direction:column;gap:16px;padding:2px 2px 40px;max-width:780px;}
 [data-bs-head]{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
 [data-bs-h1]{font-size:19px;font-weight:650;letter-spacing:-.01em;}
@@ -939,6 +947,35 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ---- 全局面板「学习台」：侧栏图标 + main 槽位 ----
+    function DeskIcon() {
+      return h('svg', {
+        width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+      },
+      h('path', { d: 'M4 5.5A1.5 1.5 0 0 1 5.5 4H9a3 3 0 0 1 3 3v12a1.5 1.5 0 0 0-1.5-1.5H4Z' }),
+      h('path', { d: 'M20 5.5A1.5 1.5 0 0 0 18.5 4H15a3 3 0 0 0-3 3v12a1.5 1.5 0 0 1 1.5-1.5H20Z' }))
+    }
+
+    function DeskPage() {
+      const [s, setS] = React.useState(null)
+      const [err, setErr] = React.useState('')
+      React.useEffect(() => {
+        let alive = true
+        jget('/status').then((v) => { if (alive) setS(v) }).catch((e) => { if (alive) setErr(String(e.message || e)) })
+        return () => { alive = false }
+      }, [])
+      return h('div', { 'data-desk-page': '' },
+        h('div', { 'data-desk-head': '' },
+          h('div', { 'data-desk-h1': '' }, '学习台'),
+          h('div', { 'data-desk-sub': '' }, err ? '连接失败：' + err : s ? '已连上插件后端' : '正在读取状态…')),
+        h('div', { 'data-desk-body': '' },
+          h('div', { 'data-desk-card': '' },
+            h('div', { 'data-desk-label': '' }, '这一步只验证槽位'),
+            h('div', { 'data-desk-note': '' }, '侧栏图标指向 main 槽位；六页界面接下来填进来。'),
+            s ? h('pre', { 'data-desk-pre': '' }, JSON.stringify(s, null, 2).slice(0, 600)) : null)))
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -953,6 +990,16 @@ window.__ModuleLoader__.load({
         slots.inject('settings.section', () => slots.register(
           { name: 'settings.section', id: 'bili-study', order: 31, label: 'B站学习' },
           () => h(Panel),
+        ))
+
+        // 侧栏图标行：panellist 里一个 id，layout 的 main 槽位里同 id 的组件
+        slots.inject('sidebar.panellist', () => slots.register(
+          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: '学习台' },
+          () => h(DeskIcon),
+        ))
+        slots.inject('main', () => slots.register(
+          { name: 'main', key: 'study-desk' },
+          () => h(DeskPage),
         ))
       },
     }
