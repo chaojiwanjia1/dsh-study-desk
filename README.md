@@ -109,9 +109,10 @@ dsh plugin --profile desktop add "link:<解压目录>"
 对方需要准备：
 
 - **DSH 桌面版 / web**（0.2.x 实测；插件依赖 `webServer` / `tools` / `settings`）
-- **B 站凭证**：在「B站学习营 → 设置 → 环境」点「扫码登录」，用手机 B 站 App 扫一下即可；
-  也可以装「刷B站」扫码后点「从『刷B站』导入登录」，或直接把 `bili_credential.json`
-  （`sessdata` / `bili_jct` / `buvid3`）放到 `~/.dsh/bili-study/`。
+- **B 站凭证**：在「B站学习营 → 设置 → B站 登录」里三选一：① 点「扫码登录 B站」用手机扫；
+  ② 点「不用手机？从浏览器登录」，在浏览器登录后把 `SESSDATA` 粘回来（见下）；
+  ③ 装过「刷B站」的话点「从「刷B站」导入」。
+  也可以直接把 `bili_credential.json`（`sessdata` / `bili_jct` / `buvid3`）放到 `~/.dsh/study-desk/`。
   没有凭证时视频会被当成「没有字幕」，但本地资料总结不受影响。
 - **文件总结**：用 DSH 自带 Python（带 `python-docx` / `python-pptx` / `openpyxl`）；PDF 已内置 `pypdf`
 - **模型**：自动学习 profile 默认用 `deepseek-account / deepseek-flash`；
@@ -121,8 +122,11 @@ dsh plugin --profile desktop add "link:<解压目录>"
 
 ## 首次使用
 
-1. **登录**：「设置 → 环境 → 扫码登录」，用手机 B 站 App 扫码（约 2 分钟有效）。
-   也可以复用「刷B站」的凭证：点「从『刷B站』导入登录」。
+1. **登录**：「设置 → B站 登录」，扫码（约 2 分钟有效），或不用手机：
+   点「不用手机？从浏览器登录」→「打开 B站 网页」，登录后 F12 → Application → Cookies →
+   `https://www.bilibili.com`，复制 `SESSDATA` 的值粘回来点保存（会先校验再写入）。
+   不做自动读浏览器 cookie 的原因：B站 没有给第三方的网页授权登录，macOS 又用 TCC 挡住了
+   Chrome 的 Cookies 库（实测复制即 `Operation not permitted`）。
    没有登录凭证时，B 站不会返回字幕，绝大多数视频会被判定成「没有字幕」。
 2. **内容**：默认有「自动控制原理」和 8 个单元；可以在「主题」里改名、改关键词、加/删单元。
 3. **视频**：概览贴 BV 号/链接直接学；或在主题里「加入自选」，之后它优先学你挑的。
