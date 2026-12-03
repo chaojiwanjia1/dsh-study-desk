@@ -1,5 +1,5 @@
 /**
- * dsh-study-desk —— 浏览器半端（设置页「学习台」）
+ * dsh-study-desk —— 浏览器半端（插件名「B站学习营」）
  * ============================================================================
  * client bundle 是自注册脚本（不是 ESM）：
  *   window.__ModuleLoader__.load({ id: '<包名>', factory: (require) => ({ inject, apply }) })
@@ -572,7 +572,7 @@ window.__ModuleLoader__.load({
 
       if (!st) {
         return h('div', { 'data-bs-page': '' },
-          h('div', { 'data-bs-h1': '' }, 'B站学习'),
+          h('div', { 'data-bs-h1': '' }, 'B站学习营'),
           h('div', { 'data-bs-empty': '' }, '正在读状态…'))
       }
 
@@ -595,7 +595,7 @@ window.__ModuleLoader__.load({
 
       const header = h('div', { 'data-bs-head': '' },
         h('div', { 'data-bs-grow': '' },
-          h('div', { 'data-bs-h1': '' }, 'B站学习'),
+          h('div', { 'data-bs-h1': '' }, 'B站学习营'),
           h('div', { 'data-bs-sub': '' },
             `v${st.version} · 自己找课，也能指定视频和单元`,
             env.pythonOk ? '' : ' · ⚠️ 没找到 Python',
@@ -1060,7 +1060,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    // ---- 全局面板「学习台」：侧栏图标 + main 槽位 ----
+    // ---- 全局面板「B站学习营」：侧栏图标 + main 槽位 ----
     function DeskIcon() {
       return h('svg', {
         width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
@@ -1669,7 +1669,7 @@ window.__ModuleLoader__.load({
 
       return h('div', { 'data-desk-page': '' },
         h('div', { 'data-desk-head': '' },
-          h('div', { 'data-desk-h1': '' }, '学习台'),
+          h('div', { 'data-desk-h1': '' }, 'B站学习营'),
           h('div', { 'data-desk-sub': '' }, '左边目录、中间播放器、右边笔记。没有推荐流，学完一条再下一条。')),
         h('div', { 'data-desk-study': '' }, nav, player, right))
     }
@@ -1887,13 +1887,13 @@ window.__ModuleLoader__.load({
         const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots
         if (!slots) return
         slots.inject('settings.section', () => slots.register(
-          { name: 'settings.section', id: 'bili-study', order: 31, label: 'B站学习' },
+          { name: 'settings.section', id: 'bili-study', order: 31, label: 'B站学习营' },
           () => h(Panel),
         ))
 
         // 侧栏图标行：panellist 里一个 id，layout 的 main 槽位里同 id 的组件
         slots.inject('sidebar.panellist', () => slots.register(
-          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: '学习台' },
+          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: 'B站学习营' },
           () => h(DeskIcon),
         ))
         slots.inject('main', () => slots.register(

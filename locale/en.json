@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Study desk",
-    "description": "Keeps Bilibili courses and local files in one outline, ordered by unit. Each day it finds one lesson, extracts subtitles, and writes a structured note. Videos stay on Bilibili; there is no recommendation feed."
+    "title": "Bilibili Study Camp",
+    "description": "Collect Bilibili courses and local files into one outline, study one item a day, and keep notes."
   }
 }

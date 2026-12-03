@@ -1,4 +1,4 @@
-# 学习台（dsh-study-desk）
+# B站学习营（dsh-study-desk）
 
 > fork 自 [jin-ni/dsh-bili-study](https://github.com/jin-ni/dsh-bili-study)（MIT），保留其内核与许可声明。
 > 本 fork：包名 `dsh-study-desk`、挂载 id `study-desk`、数据目录 `~/.dsh/study-desk/`、自动轮 profile `study-desk`。
@@ -60,7 +60,7 @@
 1. App 内「插件 → 添加插件 → 本地目录」，选本仓库根目录；
 2. 让 Agent 用 `plugin_manager` 的 `install_bundle`，target 填本仓库绝对路径。装完返回 `application: applied`，`~/.dsh/profiles/desktop/package.json` 会出现 `"dsh-study-desk": "link:<本目录>"`，`dsh.profile.bundles` 里也会列上。
 
-装完刷新 App 窗口（或重启），左侧栏出现「学习台」。link 安装改代码即时生效，无需重装。
+装完刷新 App 窗口（或重启），左侧栏出现「B站学习营」。link 安装改代码即时生效，无需重装。
 
 **命令行 / web 版**
 
@@ -85,7 +85,7 @@ dsh plugin --profile desktop add "link:$env:USERPROFILE\.dsh\plugins\dsh-bili-le
 # 3) 重启一次 DeepSeek Harness
 ```
 
-重启后进 **设置 → B站学习**。
+重启后进 **设置 → B站学习营**。
 
 ## 分享给别人
 
@@ -109,7 +109,7 @@ dsh plugin --profile desktop add "link:<解压目录>"
 对方需要准备：
 
 - **DSH 桌面版 / web**（0.2.x 实测；插件依赖 `webServer` / `tools` / `settings`）
-- **B 站凭证**：在「B站学习 → 设置 → 环境」点「扫码登录」，用手机 B 站 App 扫一下即可；
+- **B 站凭证**：在「B站学习营 → 设置 → 环境」点「扫码登录」，用手机 B 站 App 扫一下即可；
   也可以装「刷B站」扫码后点「从『刷B站』导入登录」，或直接把 `bili_credential.json`
   （`sessdata` / `bili_jct` / `buvid3`）放到 `~/.dsh/bili-study/`。
   没有凭证时视频会被当成「没有字幕」，但本地资料总结不受影响。
