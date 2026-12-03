@@ -53,11 +53,20 @@
 
 ## 装
 
-**从 GitHub 装（推荐分享给别人）**
+**桌面端（Electron）**
 
-```powershell
-dsh plugin --profile desktop add github:jin-ni/dsh-bili-study
-# web 版把 desktop 换成 web；装完重启一次 DSH
+桌面端 profile 由 App 自己管理，`dsh plugin --profile desktop` 会被拒绝（`profile "desktop" is managed exclusively by the Electron application`）。两条可用路径：
+
+1. App 内「插件 → 添加插件 → 本地目录」，选本仓库根目录；
+2. 让 Agent 用 `plugin_manager` 的 `install_bundle`，target 填本仓库绝对路径。装完返回 `application: applied`，`~/.dsh/profiles/desktop/package.json` 会出现 `"dsh-study-desk": "link:<本目录>"`，`dsh.profile.bundles` 里也会列上。
+
+装完刷新 App 窗口（或重启），左侧栏出现「学习台」。link 安装改代码即时生效，无需重装。
+
+**命令行 / web 版**
+
+```bash
+dsh plugin --profile web add "link:<本仓库绝对路径>"
+dsh web    # 打开它打印的带 token 地址
 ```
 
 > 如果 git 报 `schannel: SEC_E_NO_CREDENTIALS`，先 `git config --global http.sslBackend openssl` 再试。

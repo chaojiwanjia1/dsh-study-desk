@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Study desk">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#2F4B3F"/>
+  <g fill="none" stroke="#F4F3EE" stroke-width="3.2" stroke-linecap="round">
+    <path d="M16 21h20"/>
+    <path d="M16 31h14"/>
+    <path d="M16 41h11"/>
+  </g>
+  <path d="M40 25.5v17.2c0 1.7 1.9 2.7 3.3 1.8l11-8.6c1.1-.9 1.1-2.6 0-3.5l-11-8.6c-1.4-.9-3.3.1-3.3 1.7z" fill="#F4F3EE"/>
+</svg>
