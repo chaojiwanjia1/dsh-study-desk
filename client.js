@@ -51,7 +51,7 @@ window.__ModuleLoader__.load({
 [data-desk-line]{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);}
 [data-desk-line]:first-of-type{border-top:0;}
 [data-desk-line-t]{font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-[data-desk-btn]{appearance:none;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;}
+[data-desk-btn]{white-space:nowrap;appearance:none;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;}
 [data-desk-btn]:hover{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.12));}
 [data-desk-btn][disabled]{opacity:.45;cursor:not-allowed;}
 [data-desk-btn][data-kind="primary"]{background:var(--dsw-alias-label-primary,#1f2328);color:var(--dsw-alias-bg-layer-1,#fff);border-color:transparent;}
@@ -1151,12 +1151,12 @@ window.__ModuleLoader__.load({
           notes.length
             ? notes.map((n) => h('div', { 'data-desk-line': '', key: n.id },
                 h('span', { 'data-desk-line-t': '' }, n.title || n.id),
-                h('span', { 'data-desk-note': '' }, (n.topicName || '') + ' · ' + String(n.createdAt || '').slice(5, 16).replace('T', ' '))))
+                h('span', { 'data-desk-note': '' }, (n.topicName || '') + ' · ' + (() => { const d = new Date(n.createdAt || ''); return isNaN(d.getTime()) ? '' : String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') })())))
             : h('div', { 'data-desk-note': '' }, '还没有笔记。学完一课会自动生成。')))
     }
 
     // ---- 内容库 ----
-    function LibraryPage({ setAsk }) {
+    function LibraryPage({ setAsk, status }) {
       const [q, setQ] = useState('')
       const [kind, setKind] = useState('all')
       const [stat, setStat] = useState('all')
@@ -1168,6 +1168,7 @@ window.__ModuleLoader__.load({
       const [sel, setSel] = useState([])
       const [edit, setEdit] = useState(null)
       const [tagsDraft, setTagsDraft] = useState('')
+      const [busyAdd, setBusyAdd] = useState(false)
 
       const load = useCallback(() => {
         setLoading(true); setErr('')
@@ -1273,14 +1274,30 @@ window.__ModuleLoader__.load({
         }) }, '移除'),
         h(DBtn, { onClick: () => setSel([]) }, '取消')) : null
 
+      const addVideo = async () => {
+        const topic = (status && status.topics && status.topics[0]) || null
+        if (!topic) { setErr('先去「目录」建一个主题'); return }
+        const raw = String(tagsDraft || '').trim()
+        const m = /(BV[0-9A-Za-z]{10})/.exec(raw)
+        if (!m) { setErr('没认出 BV 号：贴视频链接或 BV 号'); return }
+        setBusyAdd(true); setErr('')
+        try {
+          const r = await jpost('/pick', { topicId: topic.id, bvid: m[1] })
+          if (r && r.ok === false) { setErr(String(r.error || '没抓下来')); return }
+          setEdit(null); setTagsDraft(''); load()
+        } catch (e) { setErr(String(e.message || e)) } finally { setBusyAdd(false) }
+      }
       const editor = edit ? h('div', { 'data-desk-editor': '' },
-        h('div', { 'data-desk-label': '' }, edit.ref ? '编辑标签：' + (edit.title || edit.ref) : '添加内容'),
-        edit.ref
-          ? h('input', { 'data-desk-input': '', value: tagsDraft, placeholder: '标签，空格分隔，最多 5 个', onChange: (e) => setTagsDraft(e.target.value) })
-          : h('div', { 'data-desk-note': '' }, '先把内容加进清单（B站 链接 / 收藏夹 / 本地资料），再加标签。'),
+        h('div', { 'data-desk-label': '' }, edit.ref ? '编辑标签：' + (edit.title || edit.ref) : '添加 B站 视频'),
+        h('input', {
+          'data-desk-input': '', value: tagsDraft,
+          placeholder: edit.ref ? '标签，空格分隔，最多 5 个' : '贴视频链接或 BV 号，例如 BV1Gx4y1P7Zk',
+          onChange: (e) => setTagsDraft(e.target.value),
+        }),
+        edit.ref ? null : h('div', { 'data-desk-note': '' }, '只抓公开信息（标题/UP/时长），需要先在设置里登录 B站。'),
         h('div', { 'data-desk-row': '' },
-          edit.ref ? h(DBtn, { kind: 'primary', onClick: saveTag }, '保存') : null,
-          h(DBtn, { onClick: () => setEdit(null) }, edit.ref ? '取消' : '知道了'))) : null
+          edit.ref ? h(DBtn, { kind: 'primary', onClick: saveTag }, '保存') : h(DBtn, { kind: 'primary', onClick: addVideo, disabled: busyAdd }, busyAdd ? '抓取中…' : '解析并加入'),
+          h(DBtn, { onClick: () => { setEdit(null); setTagsDraft('') } }, '取消'))) : null
 
       return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
     }
@@ -1664,7 +1681,7 @@ window.__ModuleLoader__.load({
             onClick: () => setTab(id),
           }, label))),
         tab === 'today' ? h(TodayPage, { status, reload })
-          : tab === 'library' ? h(LibraryPage, { setAsk })
+          : tab === 'library' ? h(LibraryPage, { setAsk, status })
             : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
               : tab === 'study' ? h(StudyPage, { status })
                 : tab === 'run' ? h(RunPage, { status, reload })
