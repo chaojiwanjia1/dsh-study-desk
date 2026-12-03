@@ -26,6 +26,7 @@ import * as files from './lib/files.mjs'
 import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
 import * as desk from './lib/desk.mjs'
+import { CURRICULA, classifyOne, findCurriculum } from './lib/curriculum.mjs'
 import { ASK_MODE_LIST, buildAskPrompt, buildCardsPrompt, deriveCards, parseCards } from './lib/ask.mjs'
 import { appendLog, clamp, clockText, dayKey, dshHome, formatDuration, nowIso, parseClock, readJson, stateDir, writeJson } from './lib/paths.mjs'
 
@@ -812,6 +813,56 @@ export function apply(ctx, config) {
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
       }
+    }
+
+    if (req.method === 'POST' && path === '/content/bulk-unit') {
+      const body = await readBody(req)
+      const topicId = String(body?.topicId || '')
+      const keys = Array.isArray(body?.keys) ? body.keys.map(String) : []
+      const unitId = String(body?.unitId || '')
+      if (!topicId) return fail(res, 400, '没有指定主题')
+      if (!keys.length) return fail(res, 400, '没有选中任何条目')
+      const done = []
+      const missed = []
+      for (const key of keys) {
+        try {
+          store.assignItemToUnit(home, topicId, key, unitId)
+          done.push(key)
+        } catch {
+          missed.push(key)
+        }
+      }
+      return sendJson(res, 200, { ok: true, moved: done.length, missed })
+    }
+
+    if (req.method === 'POST' && path === '/curriculum/apply') {
+      const body = await readBody(req)
+      const c = findCurriculum(body?.id || body?.name || '')
+      if (!c) return fail(res, 400, '没有这套教学资源')
+      const r = store.applyCurriculum(home, c)
+      return sendJson(res, 200, { ok: true, ...r })
+    }
+
+    if (req.method === 'GET' && path === '/curriculum') {
+      return sendJson(res, 200, {
+        ok: true,
+        list: CURRICULA.map((c) => ({ id: c.id, name: c.name, subject: c.subject, stage: c.stage, units: c.units.length, materials: (c.materials || []).length })),
+      })
+    }
+
+    if (req.method === 'POST' && path === '/classify') {
+      const body = await readBody(req)
+      const topic = store.loadTopics(home).find((t) => t.id === String(body?.topicId || ''))
+      if (!topic) return fail(res, 404, '没有这个主题')
+      const c = findCurriculum(topic.name) || CURRICULA[0]
+      const unitIds = new Set((topic.plan || []).map((u) => u.id))
+      const rows = desk.listContent(home).filter((r) => !r.unitId || !unitIds.has(r.unitId))
+      const suggest = []
+      for (const r of rows) {
+        const hit = classifyOne(r.title || r.name || '', c, { kind: r.kind === 'file' ? 'file' : 'video' })
+        if (hit) suggest.push({ key: r.ref || r.bvid || r.id, title: r.title || r.name, ...hit })
+      }
+      return sendJson(res, 200, { ok: true, suggest })
     }
 
     if (req.method === 'POST' && path === '/content/bulk') {

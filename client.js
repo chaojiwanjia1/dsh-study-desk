@@ -143,6 +143,10 @@ window.__ModuleLoader__.load({
 [data-desk-topic][data-on="1"]{background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));color:var(--dsw-alias-label-primary,inherit);font-weight:600;}
 [data-desk-topic-t]{font-size:12.5px;}
 [data-desk-units]{display:flex;flex-direction:column;gap:8px;}
+[data-desk-unit][data-fold="1"] > [data-desk-unit-items],
+[data-desk-unit][data-fold="1"] > [data-desk-unit][data-child="1"]{display:none;}
+[data-desk-fold]{background:none;border:0;color:inherit;cursor:pointer;padding:0 2px;font-size:11px;opacity:.55;}
+[data-desk-unit][data-child="1"]{margin-left:20px;border-left:2px solid color-mix(in srgb,currentColor 12%,transparent);}
 [data-desk-unit]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}
 [data-desk-unit][data-current="1"]{border-color:color-mix(in srgb,currentColor 34%,transparent);background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.06));}
 [data-desk-unit-h]{display:flex;align-items:center;gap:8px;}
@@ -1708,6 +1712,9 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [items, setItems] = useState([])
       const [suggest, setSuggest] = useState(null)
+      const [picked, setPicked] = useState([])
+      const [folded, setFolded] = useState([])
+      const [packs, setPacks] = useState([])
       const topic = topics.find((t) => t.id === tid) || topics[0]
       const plan = (topic && topic.plan) || []
       const currentName = (topic && topic.progress && topic.progress.current) || ''
@@ -1723,6 +1730,9 @@ window.__ModuleLoader__.load({
         } catch { /* 静默：条目加载失败不影响单元增删 */ }
       }
       useEffect(() => { loadItems() }, [tid])
+      useEffect(() => {
+        jget('/curriculum').then((r) => setPacks((r && r.list) || [])).catch(() => {})
+      }, [])
 
       const call = async (body) => {
         setBusy('1'); setErr('')
@@ -1753,19 +1763,40 @@ window.__ModuleLoader__.load({
       const unitIds = new Set(plan.map((u) => u.id))
       const ofUnit = (uid) => items.filter((x) => x.unitId === uid)
       const loose = items.filter((x) => !x.unitId || !unitIds.has(x.unitId))
-      const makeSuggest = () => {
-        const out = []
-        for (const it of loose) {
-          let best = null
-          for (const u of plan) {
-            const sc = overlapScore(it.title, u.title)
-            if (!best || sc > best.score) best = { unitId: u.id, unitTitle: u.title, score: sc }
-          }
-          if (best && best.score >= 0.18) out.push({ ...best, key: it.ref, title: it.title })
-        }
-        setSuggest(out)
-        if (!out.length) setErr('没看出明显归属：标题和单元名都对不上，手动拖吧')
+      const looseGroups = [
+        { key: 'v', label: '视频', rows: loose.filter((x) => x.kind !== 'file') },
+        { key: 'f', label: '资料', rows: loose.filter((x) => x.kind === 'file') },
+      ].filter((g) => g.rows.length)
+      const makeSuggest = async () => {
+        try {
+          const r = await jpost('/classify', { topicId: topic.id })
+          const out = (r && r.suggest) || []
+          setSuggest(out)
+          if (!out.length) setErr('按关键词没有命中：先「应用教学资源」把单元和关键词建好，或手动归类')
+        } catch (e) { setErr(String(e.message || e)) }
       }
+      const applyPack = async (id) => {
+        try {
+          const r = await jpost('/curriculum/apply', { id })
+          setErr('')
+          await reload()
+          await loadItems()
+          setPicked([])
+          window.setTimeout(() => {}, 0)
+          if (r && r.units === 0 && r.materials === 0) setErr('这套资源已经导过了')
+        } catch (e) { setErr(String(e.message || e)) }
+      }
+      const bulkAssign = async (unitId) => {
+        if (!picked.length) return
+        try {
+          const r = await jpost('/content/bulk-unit', { topicId: topic.id, keys: picked, unitId })
+          setPicked([])
+          setSuggest(null)
+          await loadItems()
+          if (r && r.missed && r.missed.length) setErr('有 ' + r.missed.length + ' 条没归上，可能已被删除')
+        } catch (e) { setErr(String(e.message || e)) }
+      }
+      const togglePick = (key) => setPicked((p) => (p.includes(key) ? p.filter((x) => x !== key) : p.concat([key])))
 
       const left = h('div', { 'data-desk-topics': '' },
         topics.map((t) => h('button', {
@@ -1786,13 +1817,17 @@ window.__ModuleLoader__.load({
         },
       })
 
-      const itemRow = (it, unitId) => h('div', { key: it.ref, 'data-desk-item': '', draggable: true,
+      const itemRow = (it, unitId, selectable) => h('div', { key: it.ref, 'data-desk-item': '', draggable: true,
         onDragStart: (e) => { e.dataTransfer.setData('text/plain', it.ref); e.dataTransfer.effectAllowed = 'move' } },
+        selectable ? h('input', {
+          type: 'checkbox', 'data-desk-pick': '', checked: picked.includes(it.ref),
+          onChange: () => togglePick(it.ref),
+        }) : null,
         h('span', { 'data-desk-item-t': '' }, it.title),
         h('span', { 'data-desk-note': '' }, it.kind === 'video' ? '视频' : '资料'),
         suggest && !unitId ? (() => {
           const sg = suggest.find((x) => x.key === it.ref)
-          return sg ? h('button', { 'data-desk-link': '', type: 'button', onClick: () => assign(it.ref, sg.unitId) }, '→ ' + sg.unitTitle) : null
+          return sg ? h('button', { 'data-desk-link': '', type: 'button', onClick: () => assign(it.ref, sg.unitId) }, '→ ' + sg.unitTitle + (sg.hits ? ' · ' + sg.hits.join('/') : '')) : null
         })() : null,
         h('button', {
           'data-desk-link': '', type: 'button', title: '移到别的单元',
@@ -1809,18 +1844,44 @@ window.__ModuleLoader__.load({
           h('span', { 'data-desk-label': '' }, topic.name + ' · ' + plan.length + ' 个单元 · ' + loose.length + ' 条未归类'),
           h('div', { 'data-desk-row': '' },
             h(DBtn, { onClick: makeSuggest, disabled: !loose.length || !plan.length }, '智能分类'),
+            h(DBtn, {
+              disabled: !packs.length,
+              onClick: () => setAsk({
+                title: '应用教学资源',
+                note: '会补齐单元树、单元关键词和内置资料；已有的同名单元不会重复建。',
+                options: packs.map((k) => ({ value: k.id, label: k.name + '（' + k.units + ' 单元 / ' + k.materials + ' 资料）' })),
+                onOk: (v) => applyPack(v),
+              }),
+            }, '教学资源'),
             h(DBtn, { onClick: addUnit, disabled: !!busy }, '加单元'),
             h(DBtn, { onClick: loadItems }, '刷新'))),
+        picked.length ? h('div', { 'data-desk-banner': '' },
+          h('span', {}, '已选 ' + picked.length + ' 条未归类条目'),
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, {
+              kind: 'primary',
+              onClick: () => setAsk({
+                title: '把这 ' + picked.length + ' 条归到',
+                options: plan.map((u) => ({ value: u.id, label: (u.parentId ? '　' : '') + u.title })).concat([{ value: '', label: '取消归类（不挂单元）' }]),
+                onOk: (v) => bulkAssign(v),
+              }),
+            }, '归类到…'),
+            h(DBtn, { onClick: () => setPicked([]) }, '取消'))) : null,
         err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
         suggest && suggest.length ? h('div', { 'data-desk-banner': '' },
-          h('span', {}, '按标题相似度给出 ' + suggest.length + ' 条建议，逐条点「→ 单元名」应用。'),
+          h('span', {}, '按单元关键词命中给出 ' + suggest.length + ' 条建议（括号里是命中的词），逐条点「→ 单元名」应用。'),
           h('div', { 'data-desk-row': '' },
             h(DBtn, { kind: 'primary', onClick: async () => { for (const sg of suggest) await assign(sg.key, sg.unitId) } }, '全部应用'),
             h(DBtn, { onClick: () => setSuggest(null) }, '收起'))) : null,
-        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.title === currentName ? '1' : '0', ...dropProps(u.id) },
+        plan.length ? plan.filter((u) => !u.parentId).map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.title === currentName ? '1' : '0', 'data-fold': folded.includes(u.id) ? '1' : '0', ...dropProps(u.id) },
           h('div', { 'data-desk-unit-h': '' },
+            h('button', {
+              'data-desk-fold': '', type: 'button', title: '折叠/展开',
+              onClick: () => setFolded((f) => (f.includes(u.id) ? f.filter((x) => x !== u.id) : f.concat([u.id]))),
+            }, folded.includes(u.id) ? '▸' : '▾'),
             h('span', { 'data-desk-unit-n': '' }, String(i + 1)),
             h('span', { 'data-desk-line-t': '' }, u.title),
+            (u.keywords || []).length ? h('span', { 'data-desk-note': '' }, (u.keywords || []).slice(0, 4).join(' / ')) : null,
             h('span', { 'data-desk-status': '', 'data-s': u.status === 'done' ? 'done' : 'todo' }, u.status === 'done' ? '已学完' : '未开始'),
             h('div', { 'data-desk-row': '' },
               h('button', {
@@ -1844,18 +1905,44 @@ window.__ModuleLoader__.load({
           h('div', { 'data-desk-unit-items': '' },
             ofUnit(u.id).length
               ? ofUnit(u.id).map((it) => itemRow(it, u.id))
-              : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '空：把条目拖进来，或点条目上的「换」'))
+              : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '空：把条目拖进来，或点条目上的「换」')),
+          plan.filter((c) => c.parentId === u.id).map((c) => h('div', { key: c.id, 'data-desk-unit': '', 'data-child': '1', ...dropProps(c.id) },
+            h('div', { 'data-desk-unit-h': '' },
+              h('span', { 'data-desk-unit-n': '' }, '·'),
+              h('span', { 'data-desk-line-t': '' }, c.title),
+              h('span', { 'data-desk-status': '', 'data-s': c.status === 'done' ? 'done' : 'todo' }, c.status === 'done' ? '已学完' : '未开始'),
+              h('div', { 'data-desk-row': '' },
+                h('button', {
+                  'data-desk-link': '', type: 'button', title: '设为当前单元',
+                  onClick: () => call({ action: 'current', unitId: c.id }),
+                }, c.title === currentName ? '当前' : '设为当前'),
+                h('button', {
+                  'data-desk-link': '', type: 'button', title: '改名',
+                  onClick: () => setAsk({
+                    title: '改单元名', value: c.title, okText: '保存',
+                    onOk: (v) => call({ action: 'update', unitId: c.id, title: v }),
+                  }),
+                }, '改名'))),
+            h('div', { 'data-desk-unit-items': '' },
+              ofUnit(c.id).length
+                ? ofUnit(c.id).map((it) => itemRow(it, c.id))
+                : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '空：拖进来，或点条目上的「换」'))))
         )) : h(DEmpty, { title: '这个主题还没有单元', note: '单元是「一章」这一层，条目挂在单元下面。', action: h(DBtn, { kind: 'primary', onClick: addUnit }, '加第一个单元') }),
-        loose.length ? h('div', { 'data-desk-unit': '', 'data-loose': '1', ...dropProps('') },
+        loose.length ? looseGroups.map((g) => h('div', { key: g.key, 'data-desk-unit': '', 'data-loose': '1', ...dropProps('') },
           h('div', { 'data-desk-unit-h': '' },
             h('span', { 'data-desk-unit-n': '' }, '·'),
-            h('span', { 'data-desk-line-t': '' }, '未归类'),
-            h('span', { 'data-desk-note': '' }, loose.length + ' 条')),
-          h('div', { 'data-desk-unit-items': '' }, loose.map((it) => itemRow(it, '')))) : null)
+            h('span', { 'data-desk-line-t': '' }, '未归类 · ' + g.label),
+            h('span', { 'data-desk-note': '' }, g.rows.length + ' 条' + (g.locked ? '，需要先选主题' : '')),
+            h('div', { 'data-desk-row': '' },
+              h('button', {
+                'data-desk-link': '', type: 'button',
+                onClick: () => setPicked((p) => (g.rows.every((r) => p.includes(r.ref)) ? p.filter((k) => !g.rows.some((r) => r.ref === k)) : Array.from(new Set(p.concat(g.rows.map((r) => r.ref)))))),
+              }, g.rows.every((r) => picked.includes(r.ref)) ? '全不选' : '全选这组'))),
+          h('div', { 'data-desk-unit-items': '' }, g.rows.map((it) => itemRow(it, '', true))))) : null)
 
       return h('div', { 'data-desk-page': '' },
         h('div', { 'data-desk-head': '' },
-          h('div', { 'data-desk-h1': '' }, '目录'),
+          h('div', { 'data-desk-h1': '' }, '课程目录'),
           h('div', { 'data-desk-sub': '' }, '主题 → 单元 → 条目。条目拖进单元，顺序就是学习顺序。')),
         h('div', { 'data-desk-outline': '' }, left, right))
     }
@@ -1870,7 +1957,7 @@ window.__ModuleLoader__.load({
           h(DEmpty, { title: '连不上插件后端', note: err, action: h(DBtn, { onClick: reload }, '重试') }))
       }
       const tabs = [
-        ['today', '今日'], ['library', '内容库'], ['outline', '目录'], ['study', '学习台'], ['run', '运行'], ['settings', '设置'],
+        ['today', '今日'], ['library', '内容库'], ['outline', '课程目录'], ['study', '学习台'], ['run', '运行'], ['settings', '设置'],
       ]
       return h('div', { 'data-desk-shell': '' },
         h('div', { 'data-desk-tabs': '' },
@@ -1899,13 +1986,13 @@ window.__ModuleLoader__.load({
         const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots
         if (!slots) return
         slots.inject('settings.section', () => slots.register(
-          { name: 'settings.section', id: 'bili-study', order: 31, label: 'B站学习营' },
+          { name: 'settings.section', id: 'bili-study', order: 31, label: '插件与目录' },
           () => h(Panel),
         ))
 
         // 侧栏图标行：panellist 里一个 id，layout 的 main 槽位里同 id 的组件
         slots.inject('sidebar.panellist', () => slots.register(
-          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: 'B站学习营' },
+          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: '插件与目录' },
           () => h(DeskIcon),
         ))
         slots.inject('main', () => slots.register(
