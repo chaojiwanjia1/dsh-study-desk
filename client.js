@@ -1483,7 +1483,14 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-label': '' }, 'B站 登录'),
             h('div', { 'data-desk-line': '' },
               h('span', { 'data-desk-line-t': '' }, '凭证状态'),
-              h('span', { 'data-desk-note': '' }, env.credentialOk ? (status.credentialVerified ? ('有效' + (status.credentialUser ? '：' + status.credentialUser : '')) : '文件在，但没通过校验') : '没有，只能看已有内容')),
+              h('span', { 'data-desk-note': '' }, (() => {
+                if (!env.credentialOk) return '没有，只能看已有内容'
+                if (!status.credentialVerified) return '文件在，但没通过校验'
+                const d = status.credentialDaysLeft
+                const base = '有效' + (status.credentialUser ? '：' + status.credentialUser : '')
+                if (typeof d === 'number' && d >= 0) return base + ' · 还剩 ' + d + ' 天'
+                return base
+              })())),
             login ? (login.state === 'expired'
               ? h('div', { 'data-desk-note': '', 'data-err': '1' }, (login.error || '二维码过期了') + '，点「重新出码」')
               : h('div', { 'data-desk-qr': '' },

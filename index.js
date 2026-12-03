@@ -259,7 +259,13 @@ export function apply(ctx, config) {
     }
     const who = await bili.whoami(cfg, home).catch(() => null)
     credCheck = { at: now, ok: Boolean(who && who.loggedIn), uname: who?.uname || '' }
-    return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '' }
+    let expiresAt = ''
+    try {
+      const f = bili.resolveCredPath(cfg, home)
+      if (f) expiresAt = String(JSON.parse(readFileSync(f, 'utf8')).expiresAt || '')
+    } catch { /* 没写过期时间就算了 */ }
+    const daysLeft = expiresAt ? Math.floor((new Date(expiresAt).getTime() - Date.now()) / 86400000) : null
+    return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '', expiresAt, daysLeft }
   }
 
   const status = () => {
@@ -718,7 +724,7 @@ export function apply(ctx, config) {
     if (req.method === 'GET' && path === '/status') {
       const base = status()
       const cred = await credentialState()
-      return sendJson(res, 200, { ...base, credentialVerified: cred.verified, credentialUser: cred.uname })
+      return sendJson(res, 200, { ...base, credentialVerified: cred.verified, credentialUser: cred.uname, credentialExpiresAt: cred.expiresAt || '', credentialDaysLeft: cred.daysLeft })
     }
 
     if (req.method === 'GET' && path === '/content') {
