@@ -110,6 +110,15 @@ window.__ModuleLoader__.load({
 [data-desk-nav-t]{font-size:12px;line-height:16px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
 [data-desk-player]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;}
 [data-desk-iframe]{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000;}
+[data-desk-choices]{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;margin:4px 0}
+[data-desk-choices] > [data-desk-btn]{justify-content:flex-start;text-align:left}
+[data-desk-unit-items]{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+[data-desk-unit][data-drop="1"]{border-color:color-mix(in srgb,currentColor 42%,transparent);background:color-mix(in srgb,currentColor 5%,transparent)}
+[data-desk-item]{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:12px}
+[data-desk-item]:hover{background:color-mix(in srgb,currentColor 4%,transparent)}
+[data-desk-item-t]{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-desk-item][draggable="true"]{cursor:grab}
+[data-desk-banner]{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:8px;font-size:12px}
 [data-desk-cover]{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in srgb,currentColor 8%,transparent);padding:20px;text-align:center;}
 [data-desk-cover-t]{font-size:13px;font-weight:600;}
 [data-desk-player-bar]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;flex-wrap:wrap;}
@@ -1096,13 +1105,17 @@ window.__ModuleLoader__.load({
         h('div', { 'data-desk-modal': '', onClick: (e) => e.stopPropagation() },
           h('div', { 'data-desk-label': '' }, ask.title),
           ask.note ? h('div', { 'data-desk-note': '' }, ask.note) : null,
-          ask.type === 'confirm' ? null : h('input', {
+          ask.options && ask.options.length ? h('div', { 'data-desk-choices': '' },
+            ask.options.map((o) => h(DBtn, {
+              key: String(o.value), onClick: () => { setAsk(null); ask.onOk(o.value) },
+            }, o.label))) : null,
+          ask.type === 'confirm' || (ask.options && ask.options.length) ? null : h('input', {
             'data-desk-input': '', value: val, placeholder: ask.placeholder || '', autoFocus: true,
             onChange: (e) => setVal(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') ok() },
           }),
           h('div', { 'data-desk-row': '', 'data-desk-modal-f': '' },
             h(DBtn, { onClick: close }, '取消'),
-            h(DBtn, { kind: ask.danger ? 'danger' : 'primary', onClick: ok }, ask.okText || '确定'))))
+            ask.options && ask.options.length ? null : h(DBtn, { kind: ask.danger ? 'danger' : 'primary', onClick: ok }, ask.okText || '确定'))))
     }
 
     // ---- 数据 ----
@@ -1583,11 +1596,27 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 目录 ----
+    const bigrams = (t) => {
+      const str = String(t || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '')
+      const out = []
+      for (let i = 0; i < str.length - 1; i++) out.push(str.slice(i, i + 2))
+      return new Set(out)
+    }
+    const overlapScore = (a, b) => {
+      const A = bigrams(a); const B = bigrams(b)
+      if (!A.size || !B.size) return 0
+      let n = 0
+      for (const x of A) if (B.has(x)) n++
+      return n / Math.min(A.size, B.size)
+    }
+
     function OutlinePage({ status, reload, setAsk }) {
       const topics = (status && status.topics) || []
       const [tid, setTid] = useState(topics[0] ? topics[0].id : '')
       const [busy, setBusy] = useState('')
       const [err, setErr] = useState('')
+      const [items, setItems] = useState([])
+      const [suggest, setSuggest] = useState(null)
       const topic = topics.find((t) => t.id === tid) || topics[0]
       const plan = (topic && topic.plan) || []
       const currentName = (topic && topic.progress && topic.progress.current) || ''
@@ -1596,12 +1625,27 @@ window.__ModuleLoader__.load({
         if (!tid && topics[0]) setTid(topics[0].id)
       }, [topics, tid])
 
+      const loadItems = async () => {
+        try {
+          const r = await jget('/content?pageSize=500&kind=all')
+          setItems((r && r.rows) || [])
+        } catch { /* 静默：条目加载失败不影响单元增删 */ }
+      }
+      useEffect(() => { loadItems() }, [tid])
+
       const call = async (body) => {
         setBusy('1'); setErr('')
         try {
           await jpost('/plan', { topicId: topic.id, ...body })
           reload()
         } catch (e) { setErr(String(e.message || e)) } finally { setBusy('') }
+      }
+      const assign = async (key, unitId) => {
+        try {
+          await jpost('/content/unit', { topicId: topic.id, key, unitId })
+          setSuggest(null)
+          await loadItems()
+        } catch (e) { setErr(String(e.message || e)) }
       }
       const addUnit = () => setAsk({
         title: '加一个单元', placeholder: '例如：时域分析', okText: '加上',
@@ -1614,6 +1658,24 @@ window.__ModuleLoader__.load({
           action: h(DBtn, { kind: 'primary', onClick: () => { window.location.hash = '' } }, '去设置生成大纲'),
         })
       }
+
+      const unitIds = new Set(plan.map((u) => u.id))
+      const ofUnit = (uid) => items.filter((x) => x.unitId === uid)
+      const loose = items.filter((x) => !x.unitId || !unitIds.has(x.unitId))
+      const makeSuggest = () => {
+        const out = []
+        for (const it of loose) {
+          let best = null
+          for (const u of plan) {
+            const sc = overlapScore(it.title, u.title)
+            if (!best || sc > best.score) best = { unitId: u.id, unitTitle: u.title, score: sc }
+          }
+          if (best && best.score >= 0.18) out.push({ ...best, key: it.ref, title: it.title })
+        }
+        setSuggest(out)
+        if (!out.length) setErr('没看出明显归属：标题和单元名都对不上，手动拖吧')
+      }
+
       const left = h('div', { 'data-desk-topics': '' },
         topics.map((t) => h('button', {
           key: t.id, 'data-desk-topic': '', 'data-on': t.id === topic.id ? '1' : '0', type: 'button',
@@ -1622,14 +1684,49 @@ window.__ModuleLoader__.load({
         h('span', { 'data-desk-topic-t': '' }, t.name),
         h('span', { 'data-desk-note': '' }, ((t.progress && t.progress.done) || 0) + '/' + ((t.progress && t.progress.total) || 0)))))
 
+      const dropProps = (uid) => ({
+        onDragOver: (e) => { e.preventDefault(); e.currentTarget.setAttribute('data-drop', '1') },
+        onDragLeave: (e) => e.currentTarget.removeAttribute('data-drop'),
+        onDrop: (e) => {
+          e.preventDefault()
+          e.currentTarget.removeAttribute('data-drop')
+          const key = e.dataTransfer.getData('text/plain')
+          if (key) assign(key, uid)
+        },
+      })
+
+      const itemRow = (it, unitId) => h('div', { key: it.ref, 'data-desk-item': '', draggable: true,
+        onDragStart: (e) => { e.dataTransfer.setData('text/plain', it.ref); e.dataTransfer.effectAllowed = 'move' } },
+        h('span', { 'data-desk-item-t': '' }, it.title),
+        h('span', { 'data-desk-note': '' }, it.kind === 'video' ? '视频' : '资料'),
+        suggest && !unitId ? (() => {
+          const sg = suggest.find((x) => x.key === it.ref)
+          return sg ? h('button', { 'data-desk-link': '', type: 'button', onClick: () => assign(it.ref, sg.unitId) }, '→ ' + sg.unitTitle) : null
+        })() : null,
+        h('button', {
+          'data-desk-link': '', type: 'button', title: '移到别的单元',
+          onClick: () => setAsk({
+            title: '把「' + it.title.slice(0, 18) + '」移到',
+            options: plan.filter((u) => u.id !== unitId).map((u) => ({ value: u.id, label: u.title }))
+              .concat([{ value: '', label: '未分类（不挂单元）' }]),
+            onOk: (v) => assign(it.ref, v),
+          }),
+        }, unitId ? '换' : '归类'))
+
       const right = h('div', { 'data-desk-units': '' },
         h('div', { 'data-desk-row': '' },
-          h('span', { 'data-desk-label': '' }, topic.name + ' · ' + plan.length + ' 个单元'),
+          h('span', { 'data-desk-label': '' }, topic.name + ' · ' + plan.length + ' 个单元 · ' + loose.length + ' 条未归类'),
           h('div', { 'data-desk-row': '' },
+            h(DBtn, { onClick: makeSuggest, disabled: !loose.length || !plan.length }, '智能分类'),
             h(DBtn, { onClick: addUnit, disabled: !!busy }, '加单元'),
-            h(DBtn, { onClick: reload }, '刷新'))),
+            h(DBtn, { onClick: loadItems }, '刷新'))),
         err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
-        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.title === currentName ? '1' : '0' },
+        suggest && suggest.length ? h('div', { 'data-desk-banner': '' },
+          h('span', {}, '按标题相似度给出 ' + suggest.length + ' 条建议，逐条点「→ 单元名」应用。'),
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, { kind: 'primary', onClick: async () => { for (const sg of suggest) await assign(sg.key, sg.unitId) } }, '全部应用'),
+            h(DBtn, { onClick: () => setSuggest(null) }, '收起'))) : null,
+        plan.length ? plan.map((u, i) => h('div', { key: u.id, 'data-desk-unit': '', 'data-current': u.title === currentName ? '1' : '0', ...dropProps(u.id) },
           h('div', { 'data-desk-unit-h': '' },
             h('span', { 'data-desk-unit-n': '' }, String(i + 1)),
             h('span', { 'data-desk-line-t': '' }, u.title),
@@ -1652,13 +1749,23 @@ window.__ModuleLoader__.load({
                   title: '删除单元「' + u.title + '」？', note: '条目会回到未分类，不会删内容。', type: 'confirm',
                   danger: true, okText: '删除', onOk: () => call({ action: 'remove', unitId: u.id }),
                 }),
-              }, '删除'))))
-        ) : h(DEmpty, { title: '这个主题还没有单元', note: '单元是「一章」这一层，条目挂在单元下面。', action: h(DBtn, { kind: 'primary', onClick: addUnit }, '加第一个单元') }))
+              }, '删除'))),
+          h('div', { 'data-desk-unit-items': '' },
+            ofUnit(u.id).length
+              ? ofUnit(u.id).map((it) => itemRow(it, u.id))
+              : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '把条目拖到这里，或点未分类条目上的「归类」'))
+        )) : h(DEmpty, { title: '这个主题还没有单元', note: '单元是「一章」这一层，条目挂在单元下面。', action: h(DBtn, { kind: 'primary', onClick: addUnit }, '加第一个单元') }),
+        loose.length ? h('div', { 'data-desk-unit': '', 'data-loose': '1', ...dropProps('') },
+          h('div', { 'data-desk-unit-h': '' },
+            h('span', { 'data-desk-unit-n': '' }, '·'),
+            h('span', { 'data-desk-line-t': '' }, '未归类'),
+            h('span', { 'data-desk-note': '' }, loose.length + ' 条')),
+          h('div', { 'data-desk-unit-items': '' }, loose.map((it) => itemRow(it, '')))) : null)
 
       return h('div', { 'data-desk-page': '' },
         h('div', { 'data-desk-head': '' },
           h('div', { 'data-desk-h1': '' }, '目录'),
-          h('div', { 'data-desk-sub': '' }, '主题 → 单元 → 条目。顺序就是学习顺序，「当前单元」决定今天先学哪一章。')),
+          h('div', { 'data-desk-sub': '' }, '主题 → 单元 → 条目。条目拖进单元，顺序就是学习顺序。')),
         h('div', { 'data-desk-outline': '' }, left, right))
     }
 

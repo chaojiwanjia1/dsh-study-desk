@@ -711,6 +711,17 @@ export function apply(ctx, config) {
       return sendJson(res, 200, { ok: true, ...r, tags: desk.allTags(home) })
     }
 
+    if (req.method === 'POST' && path === '/content/unit') {
+      const body = await readBody(req)
+      if (!body || !body.key) return sendJson(res, 400, { ok: false, error: '缺 key' })
+      try {
+        const r = store.assignItemToUnit(home, String(body.topicId || ''), String(body.key), String(body.unitId || ''))
+        return sendJson(res, 200, { ok: true, ...r })
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: String(err && err.message || err) })
+      }
+    }
+
     if (req.method === 'POST' && path === '/content/tags') {
       const body = await readBody(req)
       try {
