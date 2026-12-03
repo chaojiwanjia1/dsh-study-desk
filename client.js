@@ -87,6 +87,18 @@ window.__ModuleLoader__.load({
 [data-desk-skel-row]{height:34px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
 [data-desk-empty]{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:36px 20px;border:1px dashed var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));border-radius:12px;max-width:520px;margin:20px auto;}
 [data-desk-empty-t]{font-size:14px;font-weight:600;}
+[data-desk-run]{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start;}
+[data-desk-run-main]{display:flex;flex-direction:column;gap:12px;}
+[data-desk-note][data-ok="1"]{color:#2f6b3f;}
+[data-desk-note][data-ok="0"]{color:#c4342b;}
+[data-desk-stage]{display:flex;align-items:center;gap:8px;padding:6px 0;}
+[data-desk-stage-n]{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.14));color:var(--dsw-alias-label-tertiary,#8b949e);flex:0 0 auto;}
+[data-desk-stage][data-state="doing"] [data-desk-stage-n]{background:color-mix(in srgb,currentColor 22%,transparent);color:var(--dsw-alias-label-primary,inherit);font-weight:700;}
+[data-desk-stage][data-state="done"] [data-desk-stage-n]{background:rgba(47,107,63,.16);color:#2f6b3f;font-weight:700;}
+[data-desk-stage][data-state="failed"] [data-desk-stage-n]{background:rgba(196,52,43,.16);color:#c4342b;font-weight:700;}
+[data-desk-fail]{border:1px solid color-mix(in srgb,currentColor 13%,transparent);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;background:rgba(196,52,43,.06);}
+[data-desk-log]{margin:0;max-height:300px;overflow:auto;font-size:11px;line-height:1.65;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-secondary,inherit);}
+@media (max-width:1080px){[data-desk-run]{grid-template-columns:1fr;}}
 [data-desk-study]{display:grid;grid-template-columns:210px minmax(0,1fr) 320px;gap:12px;align-items:start;}
 [data-desk-study-nav]{display:flex;flex-direction:column;gap:1px;border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:10px;padding:6px;max-height:70vh;overflow:auto;}
 [data-desk-nav-item]{appearance:none;border:0;background:none;text-align:left;padding:7px 8px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;gap:2px;color:var(--dsw-alias-label-secondary,inherit);}
@@ -1147,7 +1159,6 @@ window.__ModuleLoader__.load({
       const [stat, setStat] = useState('all')
       const [tag, setTag] = useState('')
       const [page, setPage] = useState(1)
-      const [loaded, setLoaded] = useState(false)
       const [data, setData] = useState(null)
       const [loading, setLoading] = useState(false)
       const [err, setErr] = useState('')
@@ -1271,6 +1282,113 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
     }
 
+    // ---- 运行 ----
+    const STAGES = ['准备', '找课', '学习', '归档']
+    function RunPage({ status, reload }) {
+      const [run, setRun] = useState((status && status.run) || {})
+      const [logs, setLogs] = useState([])
+      const [busy, setBusy] = useState(false)
+      const [msg, setMsg] = useState('')
+      const [err, setErr] = useState('')
+
+      const loadRun = useCallback(() => {
+        jget('/run').then((v) => setRun(v.run || {})).catch(() => {})
+        jget('/log?lines=40').then((v) => setLogs(v.lines || [])).catch(() => {})
+      }, [])
+      useEffect(() => {
+        loadRun()
+        const t = setInterval(loadRun, 4000)
+        return () => clearInterval(t)
+      }, [loadRun])
+
+      const env = (status && status.environment) || {}
+      const cfg = (status && status.config) || {}
+      const st = (status && status.state) || {}
+      const topics = (status && status.topics) || []
+      const learnedToday = st.day === (status && status.today) ? st.learnedToday || 0 : 0
+      const maxPerDay = Number(cfg.maxPerDay) || 1
+      const picks = topics.flatMap((t) => (t.picks || []).map((p) => ({ ...p, topicName: t.name })))
+
+      const cond = [
+        ['模型可用', cfg.modelName ? String(cfg.modelProvider || '') + '/' + String(cfg.modelName) : '用 study-desk profile 的默认模型', true],
+        ['B站 登录有效', env.credentialOk ? '凭证可用，只读公开信息' : '还没登录，扫码后才能找课', Boolean(env.credentialOk)],
+        ['Python 可用', env.pythonOk ? '抽字幕 / 读 PDF 用它' : '没找到 Python，资料读不了', Boolean(env.pythonOk)],
+        ['今日额度未用完', '今天就学了 ' + learnedToday + ' / ' + maxPerDay + ' 条', learnedToday < maxPerDay],
+        ['上一课没在跑', run.running ? '正在跑：' + (run.phase || '') : '没有并发任务', !run.running],
+        ['有可学的条目', picks.length + ' 条候选', picks.length > 0],
+      ]
+      const okCount = cond.filter((c) => c[2]).length
+
+      const trigger = async (bvid) => {
+        setBusy(true); setErr(''); setMsg('')
+        try {
+          const r = await jpost('/learn', bvid ? { bvid } : {})
+          if (r && r.ok === false) setErr(String(r.error || '没能开始'))
+          else setMsg('已经开始，进度会在下面刷新')
+          loadRun(); reload()
+        } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
+      }
+
+      const started = run.startedAt ? new Date(run.startedAt) : null
+      const failed = run && run.ok === false && !run.running
+      const stageIdx = STAGES.indexOf(run.phase || '')
+
+      const head = h('div', { 'data-desk-head': '' },
+        h('div', { 'data-desk-h1': '' }, '运行'),
+        h('div', { 'data-desk-sub': '' }, '触发、条件、四个阶段、失败与恢复。自动轮也走这条链路。'))
+
+      const condCard = h('div', { 'data-desk-card': '' },
+        h('div', { 'data-desk-card-h': '' },
+          h('span', { 'data-desk-label': '' }, '启动条件'),
+          h('span', { 'data-desk-note': '' }, okCount + ' / ' + cond.length + ' 通过')),
+        cond.map(([k, v, ok]) => h('div', { 'data-desk-line': '', key: k },
+          h('span', { 'data-desk-line-t': '' }, k),
+          h('span', { 'data-desk-note': '', 'data-ok': ok ? '1' : '0' }, ok ? '✓ ' + v : '✕ ' + v))))
+
+      const trigCard = h('div', { 'data-desk-card': '' },
+        h('div', { 'data-desk-card-h': '' },
+          h('span', { 'data-desk-label': '' }, '手动触发'),
+          h('span', { 'data-desk-status': '', 'data-s': run.running ? 'todo' : failed ? 'failed' : 'done' },
+            run.running ? (run.phase || '进行中') : failed ? '失败' : '空闲')),
+        h('div', { 'data-desk-note': '' }, '「学一课」按当前单元找一条没学过的；「指定视频」直接学选中的那条。'),
+        h('div', { 'data-desk-row': '' },
+          h(DBtn, { kind: 'primary', onClick: () => trigger(''), disabled: busy || run.running }, run.running ? '正在学…' : '学一课'),
+          picks.length ? h('select', {
+            'data-desk-input': '', style: { maxWidth: '320px' }, defaultValue: '',
+            onChange: (e) => { if (e.target.value) trigger(e.target.value) },
+          },
+          h('option', { value: '' }, '指定一条视频…'),
+          picks.slice(0, 20).map((p) => h('option', { key: p.bvid, value: p.bvid }, (p.title || p.bvid).slice(0, 28)))) : null),
+        msg ? h('div', { 'data-desk-note': '' }, msg) : null,
+        err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null)
+
+      const failCard = failed ? h('div', { 'data-desk-fail': '' },
+        h('div', { 'data-desk-label': '' }, '上一课失败了'),
+        h('div', { 'data-desk-note': '' }, String(run.error || '原因没记下来')),
+        h('div', { 'data-desk-row': '' },
+          h(DBtn, { kind: 'primary', onClick: () => trigger(run.requestedBvid || '') }, '重试'),
+          h(DBtn, { onClick: () => trigger('') }, '换一条'),
+          h(DBtn, { onClick: loadRun }, '刷新状态'))) : null
+
+      const stages = h('div', { 'data-desk-card': '' },
+        h('div', { 'data-desk-label': '' }, '四个阶段'),
+        STAGES.map((s0, i) => h('div', { key: s0, 'data-desk-stage': '', 'data-state': i < stageIdx ? 'done' : i === stageIdx ? (failed ? 'failed' : 'doing') : 'todo' },
+          h('span', { 'data-desk-stage-n': '' }, String(i + 1)),
+          h('span', { 'data-desk-line-t': '' }, s0),
+          h('span', { 'data-desk-note': '' }, i === stageIdx ? (failed ? '卡在这里' : '进行中') : i < stageIdx ? '已过' : '待执行'))))
+
+      const logCard = h('div', { 'data-desk-card': '' },
+        h('div', { 'data-desk-card-h': '' },
+          h('span', { 'data-desk-label': '' }, '运行日志'),
+          h('span', { 'data-desk-note': '' }, 'study.log · 最近 ' + logs.length + ' 行')),
+        logs.length
+          ? h('pre', { 'data-desk-log': '' }, logs.map((l) => String(l).replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})\.\d+Z/, '$1 $2')).join('\n'))
+          : h('div', { 'data-desk-note': '' }, '还没有日志。跑一次就有了。'))
+
+      return h('div', { 'data-desk-page': '' }, head,
+        h('div', { 'data-desk-run': '' }, h('div', { 'data-desk-run-main': '' }, trigCard, failCard, stages, logCard), condCard))
+    }
+
     // ---- 学习台 ----
     function StudyPage({ status }) {
       const topics = (status && status.topics) || []
@@ -1282,6 +1400,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false)
       const [err, setErr] = useState('')
       const [page, setPage] = useState(1)
+      const [loaded, setLoaded] = useState(false)
 
       const videos = useMemo(() => {
         const q = []
@@ -1478,8 +1597,7 @@ window.__ModuleLoader__.load({
           : tab === 'library' ? h(LibraryPage, { setAsk })
             : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
               : tab === 'study' ? h(StudyPage, { status })
-                : h('div', { 'data-desk-page': '' },
-                    h(DEmpty, { title: '运行页还没接上', note: '先看「今日」「内容库」「目录」「学习台」。' })),
+                : h(RunPage, { status, reload }),
         h(AskBox, { ask, setAsk }))
     }
 

@@ -732,6 +732,15 @@ export function apply(ctx, config) {
       }
     }
 
+    if (req.method === 'GET' && path === '/log') {
+      const n = clamp(Number(url.searchParams.get('lines')) || 40, 1, 400)
+      const file = join(home, 'study.log')
+      let text = ''
+      try { text = readFileSync(file, 'utf8') } catch { text = '' }
+      const lines = text.split('\n').filter(Boolean).slice(-n)
+      return sendJson(res, 200, { ok: true, lines })
+    }
+
     if (req.method === 'GET' && path === '/run') return sendJson(res, 200, { ok: true, run: store.readRun(home) })
 
     if (req.method === 'GET' && path === '/environment') {
