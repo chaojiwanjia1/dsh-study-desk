@@ -980,6 +980,29 @@ window.__ModuleLoader__.load({
         } catch (e) { say('检查失败：' + (e?.message ?? e), true) }
         setBusy('')
       }
+      useEffect(() => {
+        if (!browser.open) return
+        let alive = true
+        const timer = setInterval(async () => {
+          try {
+            const r = await jget('/login/browser/status')
+            if (!alive) return
+            if (r.state === 'ok') {
+              setBrowser({ open: false })
+              setMsg('登录成功' + (r.uname ? '：' + r.uname : '') + '，窗口已关闭')
+              reload()
+            } else if (r.state === 'closed') {
+              setBrowser({ open: false })
+              setErr('登录窗口关掉了，没读到登录态；再点一次就好')
+            } else if (r.state === 'invalid' || r.ok === false) {
+              setBrowser({ open: false })
+              setErr(r.error || '登录态没通过校验')
+            }
+          } catch { /* 下一轮再试 */ }
+        }, 2000)
+        return () => { alive = false; clearInterval(timer) }
+      }, [browser.open])
+
       const startLogin = async () => {
         setBusy('login')
         try {
@@ -1337,6 +1360,7 @@ window.__ModuleLoader__.load({
       const [login, setLogin] = useState(null)
       const [loginBusy, setLoginBusy] = useState(false)
       const [manual, setManual] = useState({ open: false, sessdata: '', bili_jct: '', buvid3: '' })
+      const [browser, setBrowser] = useState({ open: false })
 
       useEffect(() => {
         if (!login?.key || login.state === 'ok' || login.state === 'expired') return
@@ -1359,6 +1383,19 @@ window.__ModuleLoader__.load({
         return () => { alive = false; clearInterval(timer) }
       }, [login?.key, login?.state])
 
+      const browserLogin = async () => {
+        setLoginBusy(true); setErr(''); setMsg('')
+        try {
+          const r = await jpost('/login/browser/open', {})
+          if (r.ok) { setBrowser({ open: true }); setMsg('登录窗口已打开：在里面登录 B站，登录完这里自动完成') }
+          else setErr(r.error || '打不开浏览器窗口')
+        } catch (e) { setErr('打不开浏览器窗口：' + (e?.message ?? e)) }
+        setLoginBusy(false)
+      }
+      const cancelBrowser = async () => {
+        try { await jpost('/login/browser/close', {}) } catch { /* ignore */ }
+        setBrowser({ open: false })
+      }
       const startLogin = async () => {
         setLoginBusy(true)
         setErr('')
@@ -1446,7 +1483,7 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-label': '' }, 'B站 登录'),
             h('div', { 'data-desk-line': '' },
               h('span', { 'data-desk-line-t': '' }, '凭证状态'),
-              h('span', { 'data-desk-note': '' }, env.credentialOk ? '有效，可以加视频和找课' : '没有，只能看已有内容')),
+              h('span', { 'data-desk-note': '' }, env.credentialOk ? (status.credentialVerified ? ('有效' + (status.credentialUser ? '：' + status.credentialUser : '')) : '文件在，但没通过校验') : '没有，只能看已有内容')),
             login ? (login.state === 'expired'
               ? h('div', { 'data-desk-note': '', 'data-err': '1' }, (login.error || '二维码过期了') + '，点「重新出码」')
               : h('div', { 'data-desk-qr': '' },
@@ -1455,7 +1492,10 @@ window.__ModuleLoader__.load({
                   h('div', { 'data-desk-note': '' }, login.state === 'scanned' ? '已扫码，在手机上点确认' : '用 B站 App 扫一扫'),
                   h(DBtn, { size: 'sm', onClick: () => setLogin(null) }, '取消')))) : null,
             h('div', { 'data-desk-row': '' },
-              h(DBtn, { kind: login ? 'plain' : 'primary', onClick: login ? startLogin : startLogin, disabled: loginBusy }, login ? '重新出码' : '扫码登录 B站'),
+              h(DBtn, { kind: browser.open ? 'plain' : 'primary', onClick: browserLogin, disabled: loginBusy || browser.open }, browser.open ? '等你在窗口里登录…' : '在浏览器里登录 B站'),
+              browser.open ? h(DBtn, { onClick: cancelBrowser }, '取消') : null),
+            h('div', { 'data-desk-row': '' },
+              h(DBtn, { onClick: login ? startLogin : startLogin, disabled: loginBusy }, login ? '重新出码' : '用手机扫码'),
               h(DBtn, { onClick: importLogin, disabled: loginBusy }, '从「刷B站」导入')),
             h('div', { 'data-desk-note': '' }, '不登录也能看已收录的内容，但加视频、按关键词找课都要读 B站的公开信息。'),
             h('div', { 'data-desk-row': '' },

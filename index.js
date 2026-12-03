@@ -26,6 +26,7 @@ import * as bili from './lib/bili.mjs'
 import * as files from './lib/files.mjs'
 import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
+import * as browserLogin from './lib/browser-login.mjs'
 import * as desk from './lib/desk.mjs'
 import { CURRICULA, classifyOne, findCurriculum } from './lib/curriculum.mjs'
 import { ASK_MODE_LIST, buildAskPrompt, buildCardsPrompt, deriveCards, parseCards } from './lib/ask.mjs'
@@ -247,6 +248,18 @@ export function apply(ctx, config) {
       plan,
       picks,
     }
+  }
+
+  let credCheck = { at: 0, ok: false, uname: '' }
+  /** 真实校验一次凭证（60 秒缓存），「文件在」不等于「能登录」 */
+  async function credentialState() {
+    const now = Date.now()
+    if (credCheck.at && now - credCheck.at < 60_000) {
+      return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '' }
+    }
+    const who = await bili.whoami(cfg, home).catch(() => null)
+    credCheck = { at: now, ok: Boolean(who && who.loggedIn), uname: who?.uname || '' }
+    return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '' }
   }
 
   const status = () => {
@@ -702,7 +715,11 @@ export function apply(ctx, config) {
     const path = url.pathname.replace(/^\/api\/bili-study/, '') || '/'
     refreshCfg()
 
-    if (req.method === 'GET' && path === '/status') return sendJson(res, 200, status())
+    if (req.method === 'GET' && path === '/status') {
+      const base = status()
+      const cred = await credentialState()
+      return sendJson(res, 200, { ...base, credentialVerified: cred.verified, credentialUser: cred.uname })
+    }
 
     if (req.method === 'GET' && path === '/content') {
       const q = (k, d = '') => String(url.searchParams.get(k) || d)
@@ -1133,17 +1150,57 @@ export function apply(ctx, config) {
       const dedeuserid = String(body.dedeuserid || '').trim()
       if (!sessdata) return sendJson(res, 400, { ok: false, error: 'SESSDATA 不能为空' })
       try {
-        const file = login.saveCredential(home, { sessdata, bili_jct, buvid3, dedeuserid })
-        await persistCfg({ credentialPath: file })
-        const who = await bili.whoami({ ...cfg, credentialPath: file }, home).catch(() => null)
-        if (who && who.loggedIn === false) {
+        // 先写临时文件校验，通过了才覆盖正式凭证，避免贴错一串就把原来的登录态冲掉
+        const tmp = join(home, 'bili_credential.pending.json')
+        const write = login.saveCredential
+        const pending = { sessdata, bili_jct, buvid3, dedeuserid }
+        const tmpFile = join(home, 'bili_credential.pending.json')
+        const fs = await import('node:fs')
+        fs.writeFileSync(tmpFile, JSON.stringify(pending))
+        const who = await bili.whoami({ ...cfg, credentialPath: tmpFile }, home).catch(() => null)
+        if (!who || who.loggedIn === false) {
+          try { fs.unlinkSync(tmpFile) } catch { /* ignore */ }
           return sendJson(res, 200, { ok: false, error: '这串 SESSDATA 无效或已过期，重新登录后再复制一次' })
         }
+        const file = write(home, pending)
+        try { fs.unlinkSync(tmpFile) } catch { /* ignore */ }
+        await persistCfg({ credentialPath: file })
+        credCheck = { at: 0 }
         log('粘贴登录成功：' + file)
         return sendJson(res, 200, { ok: true, file, uname: who?.uname || '' })
       } catch (e) {
         return sendJson(res, 200, { ok: false, error: '保存失败：' + String(e?.message ?? e) })
       }
+    }
+
+    // 插件自己起一个 Chrome 让用户登录，登录完直接读 cookie（不碰系统 Chrome）
+    if (req.method === 'POST' && path === '/login/browser/open') {
+      const r = await browserLogin.open(home)
+      return sendJson(res, 200, r.ok ? { ok: true, port: r.port } : { ok: false, error: r.error })
+    }
+
+    if (req.method === 'GET' && path === '/login/browser/status') {
+      const r = await browserLogin.read()
+      if (r.state !== 'ok') return sendJson(res, 200, { ok: true, state: r.state })
+      try {
+        const file = login.saveCredential(home, r.credential)
+        await persistCfg({ credentialPath: file })
+        await browserLogin.close()
+        const who = await bili.whoami({ ...cfg, credentialPath: file }, home).catch(() => null)
+        if (who && who.loggedIn === false) {
+          return sendJson(res, 200, { ok: false, state: 'invalid', error: '读到了 cookie 但校验没过，重新登录一次' })
+        }
+        credCheck = { at: 0 }
+        log('浏览器登录成功：' + file)
+        return sendJson(res, 200, { ok: true, state: 'ok', uname: who?.uname || '' })
+      } catch (e) {
+        return sendJson(res, 200, { ok: false, state: 'error', error: '保存失败：' + String(e?.message ?? e) })
+      }
+    }
+
+    if (req.method === 'POST' && path === '/login/browser/close') {
+      await browserLogin.close()
+      return sendJson(res, 200, { ok: true })
     }
 
     // 用系统浏览器打开 B 站，让用户在浏览器里登录
@@ -1177,6 +1234,7 @@ export function apply(ctx, config) {
           pendingLogins.delete(key)
           await persistCfg({ credentialPath: file })
           const who = await bili.whoami({ ...cfg, credentialPath: file }, home).catch(() => ({}))
+          credCheck = { at: 0 }
           log('扫码登录成功：' + file)
           return sendJson(res, 200, { ok: true, state: 'ok', file, uname: who?.uname || '', loggedIn: who?.loggedIn !== false })
         }
