@@ -1506,6 +1506,7 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [page, setPage] = useState(1)
       const [loaded, setLoaded] = useState(false)
+      const [cardsScope, setCardsScope] = useState('mine')
       const [pane, setPane] = useState('note')
       const [aiMode, setAiMode] = useState('plain')
       const [aiQ, setAiQ] = useState('')
@@ -1540,16 +1541,20 @@ window.__ModuleLoader__.load({
         setBusy(true); setErr('')
         try {
           const r = await jpost('/note/save', { topicId: cur.topicId, bvid, markdown: note })
-          setSaved('已保存 ' + (r.cards ? '· 新卡 ' + r.cards + ' 张' : '')); setDirty(false)
+          const how = r.cardSource === 'model' ? '（模型出的）' : r.cardSource === 'outline' ? '（按小标题）' : ''
+          setSaved('已保存' + (r.cards ? ' · 新卡 ' + r.cards + ' 张' + how : ''))
+          if (r.cards) { setCards([]); loadCards() }
+          setDirty(false)
         } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
       }
       const done = async () => {
         if (!cur) return
         setBusy(true)
         try {
-          await jpost('/note/save', { topicId: cur.topicId, bvid, markdown: note })
+          const r = await jpost('/note/save', { topicId: cur.topicId, bvid, markdown: note })
           await jpost('/config', { patch: {} }).catch(() => {})
-          setSaved('已标记学完')
+          setSaved('已标记学完' + (r.cards ? ' · 新卡 ' + r.cards + ' 张' : ''))
+          if (r.cards) { setCards([]); loadCards() }
           setDirty(false)
         } catch (e) { setErr(String(e.message || e)) } finally { setBusy(false) }
       }
@@ -1567,7 +1572,7 @@ window.__ModuleLoader__.load({
           onClick: () => { setBvid(v.bvid); setLoaded(false) },
         },
         h('span', { 'data-desk-nav-t': '' }, v.title || v.bvid),
-        h('span', { 'data-desk-note': '' }, dur(v.duration)))))
+        h('span', { 'data-desk-note': '' }, (v.status === 'watched' ? '已看完 · ' : '') + dur(v.duration)))))
 
       const player = h('div', { 'data-desk-player': '' },
         loaded ? h('iframe', {
@@ -1650,13 +1655,20 @@ window.__ModuleLoader__.load({
         aiErr ? h('div', { 'data-desk-note': '', 'data-err': '1' }, aiErr) : null,
         h('div', { 'data-desk-answer': '' }, aiBusy ? '正在读你的笔记…' : (aiA ? mdInline(aiA) : '选一种问法，或者直接打字。')))
 
+      const mineAll = cards.filter((c) => !bvid || c.bvid === bvid || c.ref === bvid)
+      const mine = cardsScope === 'mine' ? mineAll : cards
       const cardsPane = h('div', { 'data-desk-pane': '' },
-        h('div', { 'data-desk-note': '' }, cardStats
-          ? '共 ' + cardStats.total + ' 张，到期 ' + cardStats.due + ' 张，已掌握 ' + (cardStats.learned || 0) + ' 张'
-          : '还没有复习卡：学完一条并保存笔记后自动生成。'),
-        cards.length ? cards.map((c) => h('div', { key: c.id, 'data-desk-card-mini': '' },
-          h('div', { 'data-desk-line-t': '' }, String(c.front || '').replace(/\$/g, '')),
-          reveal[c.id] ? h('div', { 'data-desk-note': '' }, String(c.back || '').replace(/\$/g, '')) : null,
+        h('div', { 'data-desk-row': '', style: { gap: '6px' } },
+          h(DChip, { active: cardsScope === 'mine', onClick: () => setCardsScope('mine') }, '这一条 ' + mineAll.length),
+          h(DChip, { active: cardsScope === 'all', onClick: () => setCardsScope('all') }, '全部 ' + cards.length)),
+        h('div', { 'data-desk-note': '' }, cards.length
+          ? (cardsScope === 'mine' && !mineAll.length
+            ? '这条还没卡。保存笔记时会按内容生成；也可以先看「全部」里的 ' + cards.length + ' 张。'
+            : '到期 ' + ((cardStats && cardStats.due) || 0) + ' 张 · 已掌握 ' + ((cardStats && cardStats.learned) || 0) + ' 张')
+          : '还没有复习卡：保存笔记时按内容自动生成 3–5 张。'),
+        mine.length ? mine.map((c) => h('div', { key: c.id, 'data-desk-card-mini': '' },
+          h('div', { 'data-desk-line-t': '' }, String(c.q || '').replace(/\$/g, '')),
+          reveal[c.id] ? h('div', { 'data-desk-note': '' }, String(c.a || '').replace(/\$/g, '')) : null,
           h('div', { 'data-desk-row': '' },
             h(DBtn, { onClick: () => setReveal({ ...reveal, [c.id]: !reveal[c.id] }) }, reveal[c.id] ? '收起' : '显示答案'),
             reveal[c.id] ? [0, 1, 2, 3].map((g) => h(DBtn, { key: g, onClick: () => grade(c.id, g) }, ['忘记', '模糊', '记得', '熟练'][g])) : null))) : null)
@@ -1832,7 +1844,7 @@ window.__ModuleLoader__.load({
           h('div', { 'data-desk-unit-items': '' },
             ofUnit(u.id).length
               ? ofUnit(u.id).map((it) => itemRow(it, u.id))
-              : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '把条目拖到这里，或点未分类条目上的「归类」'))
+              : h('div', { 'data-desk-note': '', 'data-desk-drop': '' }, '空：把条目拖进来，或点条目上的「换」'))
         )) : h(DEmpty, { title: '这个主题还没有单元', note: '单元是「一章」这一层，条目挂在单元下面。', action: h(DBtn, { kind: 'primary', onClick: addUnit }, '加第一个单元') }),
         loose.length ? h('div', { 'data-desk-unit': '', 'data-loose': '1', ...dropProps('') },
           h('div', { 'data-desk-unit-h': '' },

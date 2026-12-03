@@ -26,7 +26,7 @@ import * as files from './lib/files.mjs'
 import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
 import * as desk from './lib/desk.mjs'
-import { ASK_MODE_LIST, buildAskPrompt } from './lib/ask.mjs'
+import { ASK_MODE_LIST, buildAskPrompt, buildCardsPrompt, deriveCards, parseCards } from './lib/ask.mjs'
 import { appendLog, clamp, clockText, dayKey, dshHome, formatDuration, nowIso, parseClock, readJson, stateDir, writeJson } from './lib/paths.mjs'
 
 export const name = 'study-desk'
@@ -228,9 +228,13 @@ export function apply(ctx, config) {
     const plan = Array.isArray(t.plan) ? t.plan : []
     const done = plan.filter((u) => u.status === 'done').length
     const cur = store.currentUnit(t)
-    const picks = store.selectedVideos(home, t.id).map((q) => ({
-      bvid: q.bvid, title: q.title, up: q.up, duration: q.duration, status: q.status,
-    }))
+    // 学习台要能连下去：手动挑中的 + 队列里还没学的；看完和跳过的都不再占位
+    // 学习台要能连下去，也要能回看：跳过的才不占位
+    const picks = store.queueFor(home, t.id)
+      .filter((q) => q && q.bvid && q.status !== 'skipped')
+      .map((q) => ({
+        bvid: q.bvid, title: q.title, up: q.up, duration: q.duration, status: q.status, unitId: q.unitId || '',
+      }))
     return {
       id: t.id,
       name: t.name,
@@ -857,15 +861,68 @@ export function apply(ctx, config) {
         const rec = store.queueFor(home, topic.id).find((v) => v && v.bvid === bvid)
         if (!rec) return sendJson(res, 404, { ok: false, error: '这个主题里没有这条视频' })
         const unit = store.currentUnit(topic)
+        const markdown = String(body.markdown || '')
+        let cards = []
+        let cardSource = 'none'
+        // 笔记够长就先让模型出卡；模型不可用或格式坏了，按小标题兜底
+        if (markdown.trim().length >= 60) {
+          let provider = String(cfg.modelProvider || '').trim()
+          let model = String(cfg.modelName || '').trim()
+          if (!provider) {
+            try {
+              const ps = ctx.llm.listProviders()
+              const p0 = Array.isArray(ps) ? ps[0] : null
+              const pid = typeof p0 === 'string' ? p0 : (p0 && (p0.provider || p0.id || p0.name))
+              if (pid) provider = String(pid)
+            } catch { /* 交给兜底 */ }
+          }
+          if (provider && !model) {
+            try {
+              const ms = await ctx.llm.listModels(provider)
+              const m0 = Array.isArray(ms) ? ms[0] : null
+              const mid = typeof m0 === 'string' ? m0 : (m0 && (m0.id || m0.model))
+              if (mid) model = String(mid)
+            } catch { /* 交给兜底 */ }
+          }
+          if (provider && model) {
+            try {
+              const prompt = buildCardsPrompt({ title: rec.title || bvid, unit: unit && unit.title, note: markdown })
+              let text = ''
+              const controller = new AbortController()
+              const timer = setTimeout(() => controller.abort(), 60000)
+              try {
+                for await (const chunk of ctx.llm.stream({
+                  provider, model,
+                  messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+                  signal: controller.signal,
+                })) {
+                  if (!chunk) continue
+                  const kind = String(chunk.type || chunk.kind || '')
+                  if (/reason|think/i.test(kind)) continue
+                  if (chunk.block && /reason|think/i.test(String(chunk.block.type || ''))) continue
+                  const t = chunk.text ?? chunk.delta?.text ?? chunk.delta
+                  if (typeof t === 'string') text += t
+                  if (chunk.kind === 'finish' || chunk.type === 'finish') break
+                }
+              } finally { clearTimeout(timer) }
+              cards = parseCards(text)
+              if (cards.length) cardSource = 'model'
+            } catch { cards = [] }
+          }
+        }
+        if (!cards.length) {
+          cards = deriveCards(markdown)
+          if (cards.length) cardSource = 'outline'
+        }
         const saved = store.saveNote(home, {
           topic,
           unit,
           info: { bvid, title: rec.title || bvid, up: rec.up || '', duration: rec.duration || 0 },
           source: 'desk',
-          markdown: String(body.markdown || ''),
-          lesson: { summary: String(body.summary || ''), cards: [] },
+          markdown,
+          lesson: { summary: String(body.summary || ''), cards },
         })
-        return sendJson(res, 200, { ok: true, file: saved.file, note: saved.note, cards: saved.cards.length })
+        return sendJson(res, 200, { ok: true, file: saved.file, note: saved.note, cards: saved.cards.length, cardSource })
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
       }
