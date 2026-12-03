@@ -122,6 +122,7 @@ window.__ModuleLoader__.load({
 [data-desk-pane]{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
 [data-desk-answer]{flex:1 1 auto;min-height:120px;overflow:auto;white-space:pre-wrap;font-size:12.5px;line-height:1.7;padding:10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;background:color-mix(in srgb,currentColor 2%,transparent)}
 [data-desk-qr]{display:flex;gap:12px;align-items:center;margin:8px 0;}
+[data-desk-manual]{display:flex;flex-direction:column;gap:6px;padding:8px 0 0;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);}
 [data-desk-grow]{flex:1 1 auto;display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
 [data-desk-pane] [data-desk-row] > [data-desk-btn]{flex:0 0 auto;min-width:52px;justify-content:center;}
 [data-desk-answer] strong{font-weight:600;}
@@ -1335,6 +1336,7 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [login, setLogin] = useState(null)
       const [loginBusy, setLoginBusy] = useState(false)
+      const [manual, setManual] = useState({ open: false, sessdata: '', bili_jct: '', buvid3: '' })
 
       useEffect(() => {
         if (!login?.key || login.state === 'ok' || login.state === 'expired') return
@@ -1365,6 +1367,26 @@ window.__ModuleLoader__.load({
           if (r.ok) setLogin({ key: r.key, qr: r.qr, state: 'waiting' })
           else setErr(r.error || '出码失败')
         } catch (e) { setErr('出码失败：' + (e?.message ?? e)) }
+        setLoginBusy(false)
+      }
+      const openBili = async () => {
+        try { await jpost('/open-bili', {}) } catch { /* 打开失败也不挡流程 */ }
+      }
+      const manualLogin = async () => {
+        if (!manual.sessdata.trim()) { setErr('先填 SESSDATA'); return }
+        setLoginBusy(true); setErr('')
+        try {
+          const r = await jpost('/login/manual', {
+            sessdata: manual.sessdata.trim(),
+            bili_jct: manual.bili_jct.trim(),
+            buvid3: manual.buvid3.trim(),
+          })
+          if (r.ok) {
+            setMsg('登录成功' + (r.uname ? '：' + r.uname : '') + '，现在可以加视频和找课了')
+            setManual({ open: false, sessdata: '', bili_jct: '', buvid3: '' })
+            reload()
+          } else setErr(r.error || '这组 cookie 没通过校验')
+        } catch (e) { setErr('保存失败：' + (e?.message ?? e)) }
         setLoginBusy(false)
       }
       const importLogin = async () => {
@@ -1435,7 +1457,20 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-row': '' },
               h(DBtn, { kind: login ? 'plain' : 'primary', onClick: login ? startLogin : startLogin, disabled: loginBusy }, login ? '重新出码' : '扫码登录 B站'),
               h(DBtn, { onClick: importLogin, disabled: loginBusy }, '从「刷B站」导入')),
-            h('div', { 'data-desk-note': '' }, '不登录也能看已收录的内容，但加视频、按关键词找课都要读 B站的公开信息。')),
+            h('div', { 'data-desk-note': '' }, '不登录也能看已收录的内容，但加视频、按关键词找课都要读 B站的公开信息。'),
+            h('div', { 'data-desk-row': '' },
+              h(DBtn, { size: 'sm', onClick: () => setManual((m) => ({ ...m, open: !m.open })) }, manual.open ? '收起「浏览器登录」' : '不用手机？从浏览器登录')),
+            manual.open ? h('div', { 'data-desk-manual': '' },
+              h('div', { 'data-desk-row': '' },
+                h(DBtn, { size: 'sm', onClick: openBili }, '打开 B站 网页'),
+                h('span', { 'data-desk-note': '' }, '登录后按 F12 → Application → Cookies → bilibili.com')),
+              h('input', { 'data-desk-input': '', placeholder: 'SESSDATA（必填）', value: manual.sessdata, onChange: (e) => setManual((m) => ({ ...m, sessdata: e.target.value })) }),
+              h('div', { 'data-desk-row': '' },
+                h('input', { 'data-desk-input': '', placeholder: 'bili_jct（选填）', value: manual.bili_jct, onChange: (e) => setManual((m) => ({ ...m, bili_jct: e.target.value })) }),
+                h('input', { 'data-desk-input': '', placeholder: 'buvid3（选填）', value: manual.buvid3, onChange: (e) => setManual((m) => ({ ...m, buvid3: e.target.value })) })),
+              h('div', { 'data-desk-row': '' },
+                h(DBtn, { kind: 'primary', size: 'sm', onClick: manualLogin, disabled: loginBusy }, loginBusy ? '校验中…' : '用这组 cookie 登录')),
+              h('div', { 'data-desk-note': '' }, '只保存读字幕要用的四个 cookie，不发评论、不点赞。')) : null),
           h('div', { 'data-desk-card': '' },
             h('div', { 'data-desk-label': '' }, '学习节奏'),
             field('每天最多几课', '默认 1', 'maxPerDay', 'number'),

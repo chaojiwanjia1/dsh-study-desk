@@ -18,6 +18,7 @@ const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 
 import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as store from './lib/store.mjs'
@@ -1123,6 +1124,34 @@ export function apply(ctx, config) {
       }
     }
 
+    // 浏览器里登录过 B 站的人，直接把 cookie 贴进来，不必用手机扫码
+    if (req.method === 'POST' && path === '/login/manual') {
+      const body = await readBody(req)
+      const sessdata = String(body.sessdata || '').trim()
+      const bili_jct = String(body.bili_jct || '').trim()
+      const buvid3 = String(body.buvid3 || '').trim()
+      const dedeuserid = String(body.dedeuserid || '').trim()
+      if (!sessdata) return sendJson(res, 400, { ok: false, error: 'SESSDATA 不能为空' })
+      try {
+        const file = login.saveCredential(home, { sessdata, bili_jct, buvid3, dedeuserid })
+        await persistCfg({ credentialPath: file })
+        const who = await bili.whoami({ ...cfg, credentialPath: file }, home).catch(() => null)
+        if (who && who.loggedIn === false) {
+          return sendJson(res, 200, { ok: false, error: '这串 SESSDATA 无效或已过期，重新登录后再复制一次' })
+        }
+        log('粘贴登录成功：' + file)
+        return sendJson(res, 200, { ok: true, file, uname: who?.uname || '' })
+      } catch (e) {
+        return sendJson(res, 200, { ok: false, error: '保存失败：' + String(e?.message ?? e) })
+      }
+    }
+
+    // 用系统浏览器打开 B 站，让用户在浏览器里登录
+    if (req.method === 'POST' && path === '/open-bili') {
+      execFile('open', ['https://www.bilibili.com'], () => {})
+      return sendJson(res, 200, { ok: true })
+    }
+
     if (req.method === 'POST' && path === '/login/start') {
       try {
         const r = await login.start()
@@ -1161,7 +1190,7 @@ export function apply(ctx, config) {
     if (req.method === 'POST' && path === '/import-credential') {
       try {
         const src = join(dshHome(), 'bili-duty', 'bili_credential.json')
-        if (!existsSync(src)) return sendJson(res, 404, { ok: false, error: '「刷B站」还没有登录凭证：先去它的设置页扫码登录' })
+        if (!existsSync(src)) return sendJson(res, 200, { ok: false, error: '没找到「刷B站」的凭证。它没装或没登录的话，用下面的扫码或粘贴方式登录。' })
         const dst = join(home, 'bili_credential.json')
         copyFileSync(src, dst)
         await persistCfg({ credentialPath: dst })
