@@ -121,6 +121,8 @@ window.__ModuleLoader__.load({
 [data-desk-banner]{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:8px;font-size:12px}
 [data-desk-pane]{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
 [data-desk-answer]{flex:1 1 auto;min-height:120px;overflow:auto;white-space:pre-wrap;font-size:12.5px;line-height:1.7;padding:10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;background:color-mix(in srgb,currentColor 2%,transparent)}
+[data-desk-qr]{display:flex;gap:12px;align-items:center;margin:8px 0;}
+[data-desk-grow]{flex:1 1 auto;display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
 [data-desk-pane] [data-desk-row] > [data-desk-btn]{flex:0 0 auto;min-width:52px;justify-content:center;}
 [data-desk-answer] strong{font-weight:600;}
 [data-desk-card-mini]{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;font-size:12px}
@@ -1331,6 +1333,50 @@ window.__ModuleLoader__.load({
       const [f, setF] = useState(null)
       const [msg, setMsg] = useState('')
       const [err, setErr] = useState('')
+      const [login, setLogin] = useState(null)
+      const [loginBusy, setLoginBusy] = useState(false)
+
+      useEffect(() => {
+        if (!login?.key || login.state === 'ok' || login.state === 'expired') return
+        let alive = true
+        const timer = setInterval(async () => {
+          try {
+            const r = await jpost('/login/poll', { key: login.key })
+            if (!alive) return
+            if (r.state === 'ok') {
+              setLogin(null)
+              setMsg('登录成功' + (r.uname ? '：' + r.uname : '') + '，现在可以加视频和找课了')
+              reload()
+            } else if (r.state === 'scanned') {
+              setLogin((x) => (x ? { ...x, state: 'scanned' } : x))
+            } else if (r.state === 'expired' || r.ok === false) {
+              setLogin((x) => (x ? { ...x, state: 'expired', error: r.error || '' } : x))
+            }
+          } catch { /* 下一轮再试 */ }
+        }, 2500)
+        return () => { alive = false; clearInterval(timer) }
+      }, [login?.key, login?.state])
+
+      const startLogin = async () => {
+        setLoginBusy(true)
+        setErr('')
+        try {
+          const r = await jpost('/login/start', {})
+          if (r.ok) setLogin({ key: r.key, qr: r.qr, state: 'waiting' })
+          else setErr(r.error || '出码失败')
+        } catch (e) { setErr('出码失败：' + (e?.message ?? e)) }
+        setLoginBusy(false)
+      }
+      const importLogin = async () => {
+        setLoginBusy(true)
+        setErr('')
+        try {
+          const r = await jpost('/import-credential', {})
+          if (r.ok) { setMsg('已从「刷B站」导入凭证'); reload() }
+          else setErr(r.error || '导入失败')
+        } catch (e) { setErr('导入失败：' + (e?.message ?? e)) }
+        setLoginBusy(false)
+      }
       useEffect(() => {
         setF({
           modelProvider: cfg.modelProvider || '',
@@ -1374,6 +1420,22 @@ window.__ModuleLoader__.load({
             field('模型（留空 = profile 默认）', '自动学习轮只拿得到模型，拿不到文件/命令/网络', 'modelName'),
             field('Provider', '例如 deepseek-account', 'modelProvider'),
             field('headless profile', '最小权限 profile 名', 'headlessProfile')),
+          h('div', { 'data-desk-card': '', 'data-desk-login': '' },
+            h('div', { 'data-desk-label': '' }, 'B站 登录'),
+            h('div', { 'data-desk-line': '' },
+              h('span', { 'data-desk-line-t': '' }, '凭证状态'),
+              h('span', { 'data-desk-note': '' }, env.credentialOk ? '有效，可以加视频和找课' : '没有，只能看已有内容')),
+            login ? (login.state === 'expired'
+              ? h('div', { 'data-desk-note': '', 'data-err': '1' }, (login.error || '二维码过期了') + '，点「重新出码」')
+              : h('div', { 'data-desk-qr': '' },
+                h('img', { src: login.qr, width: 148, height: 148, alt: 'B站登录二维码', style: { borderRadius: 8, background: '#fff', flex: 'none' } }),
+                h('div', { 'data-desk-grow': '' },
+                  h('div', { 'data-desk-note': '' }, login.state === 'scanned' ? '已扫码，在手机上点确认' : '用 B站 App 扫一扫'),
+                  h(DBtn, { size: 'sm', onClick: () => setLogin(null) }, '取消')))) : null,
+            h('div', { 'data-desk-row': '' },
+              h(DBtn, { kind: login ? 'plain' : 'primary', onClick: login ? startLogin : startLogin, disabled: loginBusy }, login ? '重新出码' : '扫码登录 B站'),
+              h(DBtn, { onClick: importLogin, disabled: loginBusy }, '从「刷B站」导入')),
+            h('div', { 'data-desk-note': '' }, '不登录也能看已收录的内容，但加视频、按关键词找课都要读 B站的公开信息。')),
           h('div', { 'data-desk-card': '' },
             h('div', { 'data-desk-label': '' }, '学习节奏'),
             field('每天最多几课', '默认 1', 'maxPerDay', 'number'),
@@ -1986,13 +2048,13 @@ window.__ModuleLoader__.load({
         const slots = (typeof ctx.get === 'function' ? ctx.get('slots') : undefined) || ctx.slots
         if (!slots) return
         slots.inject('settings.section', () => slots.register(
-          { name: 'settings.section', id: 'bili-study', order: 31, label: '插件与目录' },
+          { name: 'settings.section', id: 'bili-study', order: 31, label: 'B站学习营' },
           () => h(Panel),
         ))
 
         // 侧栏图标行：panellist 里一个 id，layout 的 main 槽位里同 id 的组件
         slots.inject('sidebar.panellist', () => slots.register(
-          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: '插件与目录' },
+          { name: 'sidebar.panellist', id: 'study-desk', order: 40, label: 'B站学习营' },
           () => h(DeskIcon),
         ))
         slots.inject('main', () => slots.register(
