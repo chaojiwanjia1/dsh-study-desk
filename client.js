@@ -63,8 +63,8 @@ window.__ModuleLoader__.load({
 [data-desk-tools] > [data-desk-row]{flex-wrap:nowrap;}
 [data-desk-tools] [data-desk-input]{flex:1 1 auto;}
 [data-desk-chips]{display:flex;gap:6px;flex-wrap:wrap;}
-[data-desk-input]{width:100%;box-sizing:border-box;border:1px solid var(--dsw-alias-bg-layer-3,rgba(128,128,128,.24));background:var(--dsw-alias-bg-layer-1,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:7px 10px;font-size:12.5px;outline:none;}
-[data-desk-input]:focus{border-color:var(--dsw-alias-label-secondary,rgba(128,128,128,.6));}
+[data-desk-input]{width:100%;box-sizing:border-box;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:color-mix(in srgb,currentColor 3%,transparent);color:var(--dsw-alias-label-primary,inherit);border-radius:8px;padding:7px 10px;font-size:12.5px;outline:none;}
+[data-desk-input]:focus{border-color:color-mix(in srgb,currentColor 42%,transparent);}
 [data-desk-table]{border:1px solid color-mix(in srgb,currentColor 13%,transparent);border-radius:12px;overflow:hidden;}
 [data-desk-tr]{display:grid;grid-template-columns:28px minmax(0,1fr) 64px 84px 150px;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);font-size:12px;}
 [data-desk-tr]:first-child{border-top:0;}
@@ -87,6 +87,9 @@ window.__ModuleLoader__.load({
 [data-desk-skel-row]{height:34px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(128,128,128,.10));}
 [data-desk-empty]{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:36px 20px;border:1px dashed var(--dsw-alias-bg-layer-3,rgba(128,128,128,.28));border-radius:12px;max-width:520px;margin:20px auto;}
 [data-desk-empty-t]{font-size:14px;font-weight:600;}
+[data-desk-settings]{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;align-items:start;max-width:1100px;}
+[data-desk-field]{display:flex;flex-direction:column;gap:4px;}
+
 [data-desk-run]{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start;}
 [data-desk-run-main]{display:flex;flex-direction:column;gap:12px;}
 [data-desk-note][data-ok="1"]{color:#2f6b3f;}
@@ -1282,6 +1285,73 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
     }
 
+    // ---- 设置（面板内）----
+    function SettingsPage({ status, reload }) {
+      const cfg = (status && status.config) || {}
+      const env = (status && status.environment) || {}
+      const [f, setF] = useState(null)
+      const [msg, setMsg] = useState('')
+      const [err, setErr] = useState('')
+      useEffect(() => {
+        setF({
+          modelProvider: cfg.modelProvider || '',
+          modelName: cfg.modelName || '',
+          headlessProfile: cfg.headlessProfile || 'study-desk',
+          maxPerDay: cfg.maxPerDay ?? 1,
+          minMinutes: cfg.minMinutes ?? 4,
+          maxMinutes: cfg.maxMinutes ?? 75,
+          filesDir: cfg.filesDir || '',
+        })
+      }, [status])
+      if (!f) return h(DEmpty, { title: '正在读取设置…' })
+      const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+      const save = async () => {
+        setErr(''); setMsg('')
+        try {
+          await jpost('/config', { patch: {
+            modelProvider: String(f.modelProvider || ''),
+            modelName: String(f.modelName || ''),
+            headlessProfile: String(f.headlessProfile || 'study-desk'),
+            maxPerDay: Number(f.maxPerDay) || 1,
+            minMinutes: Number(f.minMinutes) || 4,
+            maxMinutes: Number(f.maxMinutes) || 75,
+            filesDir: String(f.filesDir || ''),
+          } })
+          setMsg('已保存'); reload()
+        } catch (e) { setErr(String(e.message || e)) }
+      }
+      const field = (label, note, key, type) => h('div', { 'data-desk-field': '' },
+        h('div', { 'data-desk-label': '' }, label),
+        note ? h('div', { 'data-desk-note': '' }, note) : null,
+        h('input', { 'data-desk-input': '', type: type || 'text', value: f[key], onChange: set(key) }))
+
+      return h('div', { 'data-desk-page': '' },
+        h('div', { 'data-desk-head': '' },
+          h('div', { 'data-desk-h1': '' }, '设置'),
+          h('div', { 'data-desk-sub': '' }, '只放影响「学不学得了、跑得对不对」的开关。')),
+        h('div', { 'data-desk-settings': '' },
+          h('div', { 'data-desk-card': '' },
+            h('div', { 'data-desk-label': '' }, '模型与运行'),
+            field('模型（留空 = profile 默认）', '自动学习轮只拿得到模型，拿不到文件/命令/网络', 'modelName'),
+            field('Provider', '例如 deepseek-account', 'modelProvider'),
+            field('headless profile', '最小权限 profile 名', 'headlessProfile')),
+          h('div', { 'data-desk-card': '' },
+            h('div', { 'data-desk-label': '' }, '学习节奏'),
+            field('每天最多几课', '默认 1', 'maxPerDay', 'number'),
+            field('最短时长（分钟）', '找课时过滤', 'minMinutes', 'number'),
+            field('最长时长（分钟）', '找课时过滤', 'maxMinutes', 'number')),
+          h('div', { 'data-desk-card': '' },
+            h('div', { 'data-desk-label': '' }, '环境状态'),
+            h('div', { 'data-desk-line': '' }, h('span', { 'data-desk-line-t': '' }, 'Python'), h('span', { 'data-desk-note': '' }, env.pythonOk ? '可用' : '没找到')),
+            h('div', { 'data-desk-line': '' }, h('span', { 'data-desk-line-t': '' }, 'B站 凭证'), h('span', { 'data-desk-note': '' }, env.credentialOk ? '有效' : '没有')),
+            h('div', { 'data-desk-line': '' }, h('span', { 'data-desk-line-t': '' }, '数据目录'), h('span', { 'data-desk-note': '' }, (status && status.home) || '')),
+            field('资料夹', '扫描/学习本地资料的根目录', 'filesDir')),
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, { kind: 'primary', onClick: save }, '保存'),
+            msg ? h('span', { 'data-desk-note': '', 'data-ok': '1' }, msg) : null,
+            err ? h('span', { 'data-desk-note': '', 'data-err': '1' }, err) : null)))
+    }
+
     // ---- 运行 ----
     const STAGES = ['准备', '找课', '学习', '归档']
     function RunPage({ status, reload }) {
@@ -1585,7 +1655,7 @@ window.__ModuleLoader__.load({
           h(DEmpty, { title: '连不上插件后端', note: err, action: h(DBtn, { onClick: reload }, '重试') }))
       }
       const tabs = [
-        ['today', '今日'], ['library', '内容库'], ['outline', '目录'], ['study', '学习台'], ['run', '运行'],
+        ['today', '今日'], ['library', '内容库'], ['outline', '目录'], ['study', '学习台'], ['run', '运行'], ['settings', '设置'],
       ]
       return h('div', { 'data-desk-shell': '' },
         h('div', { 'data-desk-tabs': '' },
@@ -1597,7 +1667,8 @@ window.__ModuleLoader__.load({
           : tab === 'library' ? h(LibraryPage, { setAsk })
             : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
               : tab === 'study' ? h(StudyPage, { status })
-                : h(RunPage, { status, reload }),
+                : tab === 'run' ? h(RunPage, { status, reload })
+                  : h(SettingsPage, { status, reload }),
         h(AskBox, { ask, setAsk }))
     }
 
