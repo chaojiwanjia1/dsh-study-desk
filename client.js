@@ -119,6 +119,11 @@ window.__ModuleLoader__.load({
 [data-desk-item-t]{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-desk-item][draggable="true"]{cursor:grab}
 [data-desk-banner]{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:8px;font-size:12px}
+[data-desk-pane]{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
+[data-desk-answer]{flex:1 1 auto;min-height:120px;overflow:auto;white-space:pre-wrap;font-size:12.5px;line-height:1.7;padding:10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;background:color-mix(in srgb,currentColor 2%,transparent)}
+[data-desk-pane] [data-desk-row] > [data-desk-btn]{flex:0 0 auto;min-width:52px;justify-content:center;}
+[data-desk-answer] strong{font-weight:600;}
+[data-desk-card-mini]{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;font-size:12px}
 [data-desk-cover]{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in srgb,currentColor 8%,transparent);padding:20px;text-align:center;}
 [data-desk-cover-t]{font-size:13px;font-weight:600;}
 [data-desk-player-bar]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;flex-wrap:wrap;}
@@ -1501,6 +1506,15 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [page, setPage] = useState(1)
       const [loaded, setLoaded] = useState(false)
+      const [pane, setPane] = useState('note')
+      const [aiMode, setAiMode] = useState('plain')
+      const [aiQ, setAiQ] = useState('')
+      const [aiA, setAiA] = useState('')
+      const [aiBusy, setAiBusy] = useState(false)
+      const [aiErr, setAiErr] = useState('')
+      const [cards, setCards] = useState([])
+      const [cardStats, setCardStats] = useState(null)
+      const [reveal, setReveal] = useState({})
 
       const videos = useMemo(() => {
         const q = []
@@ -1574,18 +1588,83 @@ window.__ModuleLoader__.load({
             h(DBtn, { kind: 'primary', onClick: done, disabled: busy }, '标记学完'),
             h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))))
 
-      const right = h('div', { 'data-desk-notes': '' },
+      const ask = async () => {
+        if (!bvid) { setAiErr('先选一条视频'); return }
+        setAiBusy(true); setAiErr(''); setAiA('')
+        try {
+          const r = await jpost('/ask', {
+            topicId: topic ? topic.id : '', bvid,
+            title: cur ? cur.title : '', mode: aiMode, question: aiQ, note,
+          })
+          if (r && r.ok === false) setAiErr(String(r.error || '没答上来'))
+          else setAiA(String((r && r.answer) || ''))
+        } catch (e) { setAiErr(String(e.message || e)) } finally { setAiBusy(false) }
+      }
+      const loadCards = async () => {
+        try {
+          const r = await jget('/review?limit=20')
+          setCards((r && r.cards) || []); setCardStats((r && r.stats) || null)
+        } catch (e) { setAiErr(String(e.message || e)) }
+      }
+      const grade = async (id, g) => {
+        try { await jpost('/review', { cardId: id, grade: g }); loadCards() } catch (e) { setAiErr(String(e.message || e)) }
+      }
+
+      const paneTabs = h('div', { 'data-desk-row': '', style: { gap: '6px', marginBottom: '8px' } },
+        [['note', '笔记'], ['ai', '问 AI'], ['cards', '复习卡' + (cardStats && cardStats.due ? ' ' + cardStats.due : '')]].map(([k, label]) => h(DChip, {
+          key: k, active: pane === k, onClick: () => { setPane(k); if (k === 'cards') loadCards() },
+        }, label)))
+
+      const notePane = h('div', { 'data-desk-pane': '' },
         h('div', { 'data-desk-row': '' },
-          h('span', { 'data-desk-label': '' }, '笔记'),
-          h('span', { 'data-desk-note': '' }, saved || (dirty ? '有未保存的改动' : '自动保存'))),
-        err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
+          h('span', { 'data-desk-note': '' }, saved || (dirty ? '有未保存的改动' : '自动保存')),
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, { kind: 'primary', onClick: save, disabled: busy || !dirty }, busy ? '保存中…' : '保存'))),
         h('textarea', {
           'data-desk-textarea': '', value: note, spellCheck: false,
           placeholder: '边看边记。学完点「标记学完」，笔记会存进 notes/。',
           onChange: (e) => { setNote(e.target.value); setDirty(true) },
-        }),
+        }))
+
+  function mdInline(text) {
+    const out = []
+    String(text).split(/\*\*([^*]+)\*\*/g).forEach((seg, i) => {
+      if (!seg) return
+      out.push(i % 2 ? h('strong', { key: 'b' + i }, seg) : seg)
+    })
+    return out
+  }
+
+      const aiPane = h('div', { 'data-desk-pane': '' },
+        h('div', { 'data-desk-row': '', style: { flexWrap: 'wrap', gap: '6px' } },
+          [['plain', '通俗讲解'], ['feyn', '费曼'], ['map', '知识图谱'], ['types', '题型总结'], ['analogy', '类比记忆'], ['expand', '拓展知识']].map(([k, label]) => h(DChip, {
+            key: k, active: aiMode === k, onClick: () => setAiMode(k),
+          }, label))),
+        h('div', { 'data-desk-note': '' }, '用当前视频的标题和你写的笔记回答；字幕没进上下文，笔记没写到的细节它会明说。'),
         h('div', { 'data-desk-row': '' },
-          h(DBtn, { kind: 'primary', onClick: save, disabled: busy || !dirty }, busy ? '保存中…' : '保存'),
+          h('input', {
+            'data-desk-input': '', value: aiQ, placeholder: '补一句具体问题（可留空）',
+            onChange: (e) => setAiQ(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter') ask() },
+          }),
+          h(DBtn, { kind: 'primary', onClick: ask, disabled: aiBusy }, aiBusy ? '想…' : '问')),
+        aiErr ? h('div', { 'data-desk-note': '', 'data-err': '1' }, aiErr) : null,
+        h('div', { 'data-desk-answer': '' }, aiBusy ? '正在读你的笔记…' : (aiA ? mdInline(aiA) : '选一种问法，或者直接打字。')))
+
+      const cardsPane = h('div', { 'data-desk-pane': '' },
+        h('div', { 'data-desk-note': '' }, cardStats
+          ? '共 ' + cardStats.total + ' 张，到期 ' + cardStats.due + ' 张，已掌握 ' + (cardStats.learned || 0) + ' 张'
+          : '还没有复习卡：学完一条并保存笔记后自动生成。'),
+        cards.length ? cards.map((c) => h('div', { key: c.id, 'data-desk-card-mini': '' },
+          h('div', { 'data-desk-line-t': '' }, String(c.front || '').replace(/\$/g, '')),
+          reveal[c.id] ? h('div', { 'data-desk-note': '' }, String(c.back || '').replace(/\$/g, '')) : null,
+          h('div', { 'data-desk-row': '' },
+            h(DBtn, { onClick: () => setReveal({ ...reveal, [c.id]: !reveal[c.id] }) }, reveal[c.id] ? '收起' : '显示答案'),
+            reveal[c.id] ? [0, 1, 2, 3].map((g) => h(DBtn, { key: g, onClick: () => grade(c.id, g) }, ['忘记', '模糊', '记得', '熟练'][g])) : null))) : null)
+
+      const right = h('div', { 'data-desk-notes': '' }, paneTabs,
+        err ? h('div', { 'data-desk-note': '', 'data-err': '1' }, err) : null,
+        pane === 'note' ? notePane : pane === 'ai' ? aiPane : cardsPane,
+        pane !== 'note' ? null : h('div', { 'data-desk-row': '' },
           h(DBtn, { onClick: () => { setBvid('') } }, '换一条')))
 
       return h('div', { 'data-desk-page': '' },

@@ -26,10 +26,11 @@ import * as files from './lib/files.mjs'
 import * as lesson from './lib/lesson.mjs'
 import * as login from './lib/login.mjs'
 import * as desk from './lib/desk.mjs'
+import { ASK_MODE_LIST, buildAskPrompt } from './lib/ask.mjs'
 import { appendLog, clamp, clockText, dayKey, dshHome, formatDuration, nowIso, parseClock, readJson, stateDir, writeJson } from './lib/paths.mjs'
 
 export const name = 'study-desk'
-export const inject = ['webServer', 'tools', 'settings']
+export const inject = ['webServer', 'tools', 'settings', 'llm']
 
 export const Config = !z ? undefined : z.object({
   /** 到点自动学 */
@@ -709,6 +710,83 @@ export function apply(ctx, config) {
         pageSize: clamp(Number(url.searchParams.get('pageSize')) || 8, 1, 100),
       })
       return sendJson(res, 200, { ok: true, ...r, tags: desk.allTags(home) })
+    }
+
+    if (req.method === 'POST' && path === '/ask') {
+      const body = await readBody(req)
+      if (!body) return sendJson(res, 400, { ok: false, error: '缺参数' })
+      let provider = String(cfg.modelProvider || '').trim()
+      let model = String(cfg.modelName || '').trim()
+      if (!provider) {
+        try {
+          const ps = ctx.llm.listProviders()
+          const p0 = Array.isArray(ps) ? ps[0] : null
+          const pid = typeof p0 === 'string' ? p0 : (p0 && (p0.provider || p0.id || p0.name))
+          if (pid) provider = String(pid)
+        } catch { /* 没配就后面报错 */ }
+      }
+      if (provider && !model) {
+        try {
+          const ms = await ctx.llm.listModels(provider)
+          const m0 = Array.isArray(ms) ? ms[0] : null
+          const mid = typeof m0 === 'string' ? m0 : (m0 && (m0.id || m0.model))
+          if (mid) model = String(mid)
+        } catch { /* 拿不到就让下面报错 */ }
+      }
+      if (!provider || !model) return sendJson(res, 400, { ok: false, error: '还没选模型：在设置页填 Provider 与模型，或留空用宿主默认' })
+      const topicId = String(body.topicId || '')
+      const bvid = String(body.bvid || '')
+      let title = String(body.title || '')
+      let unitName = ''
+      try {
+        const t = store.loadTopics(home).find((x) => x.id === topicId)
+        const v = t ? store.queueFor(home, t.id).find((q) => q.bvid === bvid) : null
+        if (v && v.title) title = v.title
+        if (v && v.unitId) {
+          const u = (t.plan || []).find((x) => x.id === v.unitId)
+          if (u) unitName = u.title
+        }
+      } catch { /* 上下文拿不到就用传进来的标题 */ }
+      let noteMd = ''
+      try {
+        const n = bvid ? store.readNote(home, bvid) : null
+        noteMd = (n && n.markdown) || String(body.note || '')
+      } catch { noteMd = String(body.note || '') }
+      const prompt = buildAskPrompt({
+        mode: String(body.mode || 'plain'),
+        question: String(body.question || ''),
+        title, unit: unitName, note: noteMd,
+      })
+      let answer = ''
+      let failure = ''
+      try {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 90000)
+        try {
+          for await (const chunk of ctx.llm.stream({
+            provider, model,
+            messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+            signal: controller.signal,
+          })) {
+            if (!chunk) continue
+            const kind = String(chunk.type || chunk.kind || '')
+            if (/reason|think/i.test(kind)) continue
+            if (chunk.block && /reason|think/i.test(String(chunk.block.type || ''))) continue
+            const t = chunk.text ?? chunk.delta?.text ?? chunk.delta
+            if (typeof t === 'string') answer += t
+            if (chunk.kind === 'error' || chunk.type === 'error') {
+              failure = String(chunk.failure?.code || chunk.failure?.message || '模型报错')
+              break
+            }
+            if (chunk.kind === 'finish' || chunk.type === 'finish') break
+          }
+        } finally { clearTimeout(timer) }
+      } catch (err) {
+        failure = String(err && err.message || err)
+      }
+      if (!answer.trim() && failure) return sendJson(res, 502, { ok: false, error: '模型没答上来：' + failure })
+      if (!answer.trim()) return sendJson(res, 502, { ok: false, error: '模型返回了空内容，重试一次' })
+      return sendJson(res, 200, { ok: true, answer: answer.trim(), modes: ASK_MODE_LIST })
     }
 
     if (req.method === 'POST' && path === '/content/unit') {
