@@ -17,7 +17,7 @@ const hostDeps = await loadHostDeps()
 const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 
-import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -721,7 +721,35 @@ export function apply(ctx, config) {
     const path = url.pathname.replace(/^\/api\/bili-study/, '') || '/'
     refreshCfg()
 
+    if (req.method === 'POST' && path === '/data/reset') {
+      // 先把整个目录改名备份，再把 config.json 放回，其余数据清空
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const bak = join(dirname(home), 'study-desk.bak-' + stamp)
+      let keptCfg = null
+      try {
+        const cfgPath = join(home, 'config.json')
+        if (existsSync(cfgPath)) keptCfg = readFileSync(cfgPath, 'utf8')
+      } catch { /* 读不到就不保留 */ }
+      try {
+        if (existsSync(home)) renameSync(home, bak)
+        // 登录用的 Chrome profile 有几百 MB，且清空后要重建，不留在备份里
+        const bprof = join(bak, 'browser-profile')
+        if (existsSync(bprof)) rmSync(bprof, { recursive: true, force: true })
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: '备份失败，未清空：' + String(e && e.message || e) })
+      }
+      try {
+        mkdirSync(home, { recursive: true })
+        if (keptCfg) writeFileSync(join(home, 'config.json'), keptCfg)
+      } catch (e) {
+        return sendJson(res, 500, { ok: false, error: '目录重建失败：' + String(e && e.message || e), backup: bak })
+      }
+      log('数据已清空，备份在 ' + bak)
+      return sendJson(res, 200, { ok: true, backup: bak })
+    }
+
     if (req.method === 'GET' && path === '/status') {
+      if (url.searchParams.get('refresh') === '1') credCheck = { at: 0 }
       const base = status()
       const cred = await credentialState()
       return sendJson(res, 200, { ...base, credentialVerified: cred.verified, credentialUser: cred.uname, credentialExpiresAt: cred.expiresAt || '', credentialDaysLeft: cred.daysLeft })

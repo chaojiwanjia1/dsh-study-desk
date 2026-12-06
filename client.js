@@ -1351,7 +1351,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 设置（面板内）----
-    function SettingsPage({ status, reload }) {
+    function SettingsPage({ status, reload, setAsk }) {
       const cfg = (status && status.config) || {}
       const env = (status && status.environment) || {}
       const [f, setF] = useState(null)
@@ -1383,6 +1383,32 @@ window.__ModuleLoader__.load({
         return () => { alive = false; clearInterval(timer) }
       }, [login?.key, login?.state])
 
+      const recheck = async () => {
+        setMsg('正在重新校验登录态…'); setErr('')
+        try {
+          await jget('/status?refresh=1')
+          reload()
+          setMsg('已重新校验')
+        } catch (e) { setErr('校验失败：' + (e?.message ?? e)) }
+      }
+      const resetData = () => {
+        if (!setAsk) return
+        setAsk({
+          title: '清理演示数据',
+          note: '会把 ' + (status.home || '~/.dsh/study-desk') + ' 整个目录改名备份，然后重建空目录（模型与节奏设置会保留）。原始数据不会删，随时可以取回。',
+          okText: '备份并清空',
+          danger: true,
+          onOk: async () => {
+            setAsk(null)
+            try {
+              const r = await jpost('/data/reset', {})
+              if (!r.ok) { setErr(r.error || '清空失败'); return }
+              setMsg('已清空，备份在 ' + r.backup)
+              reload()
+            } catch (e) { setErr('清空失败：' + (e?.message ?? e)) }
+          },
+        })
+      }
       const browserLogin = async () => {
         setLoginBusy(true); setErr(''); setMsg('')
         try {
@@ -1447,6 +1473,12 @@ window.__ModuleLoader__.load({
           filesDir: cfg.filesDir || '',
         })
       }, [status])
+      const stats = {
+        topics: (status && status.topics ? status.topics.length : 0),
+        items: (status && status.topics ? status.topics.reduce((n, t) => n + (t.picks || []).length, 0) : 0) + ((status && status.materials) ? status.materials.length : 0),
+        notes: (status && status.state && status.state.totalNotes) || 0,
+        cards: (status && status.cards && status.cards.total) || 0,
+      }
       if (!f) return h(DEmpty, { title: '正在读取设置…' })
       const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
       const save = async () => {
@@ -1483,14 +1515,15 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-label': '' }, 'B站 登录'),
             h('div', { 'data-desk-line': '' },
               h('span', { 'data-desk-line-t': '' }, '凭证状态'),
-              h('span', { 'data-desk-note': '' }, (() => {
+              h('span', { 'data-desk-note': '', style: { marginLeft: 'auto', textAlign: 'right' } }, (() => {
                 if (!env.credentialOk) return '没有，只能看已有内容'
                 if (!status.credentialVerified) return '文件在，但没通过校验'
                 const d = status.credentialDaysLeft
                 const base = '有效' + (status.credentialUser ? '：' + status.credentialUser : '')
                 if (typeof d === 'number' && d >= 0) return base + ' · 还剩 ' + d + ' 天'
                 return base
-              })())),
+              })()),
+              h(DBtn, { onClick: recheck, title: '重新校验一次（默认 60 秒缓存）' }, '刷新')),
             login ? (login.state === 'expired'
               ? h('div', { 'data-desk-note': '', 'data-err': '1' }, (login.error || '二维码过期了') + '，点「重新出码」')
               : h('div', { 'data-desk-qr': '' },
@@ -1529,6 +1562,13 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-line': '' }, h('span', { 'data-desk-line-t': '' }, 'B站 凭证'), h('span', { 'data-desk-note': '' }, env.credentialOk ? '有效' : '没有')),
             h('div', { 'data-desk-line': '' }, h('span', { 'data-desk-line-t': '' }, '数据目录'), h('span', { 'data-desk-note': '' }, (status && status.home) || '')),
             field('资料夹', '扫描/学习本地资料的根目录', 'filesDir')),
+          h('div', { 'data-desk-card': '', 'data-desk-data': '' },
+            h('div', { 'data-desk-card-h': '' },
+              h('span', { 'data-desk-label': '' }, '数据'),
+              h('span', { 'data-desk-note': '' }, (stats.topics || 0) + ' 个主题 · ' + (stats.items || 0) + ' 条内容 · ' + (stats.notes || 0) + ' 条笔记 · ' + (stats.cards || 0) + ' 张卡')),
+            h('div', { 'data-desk-note': '' }, '清空只动插件自己的数据目录，不碰你磁盘上的课件与 PDF。清空前会整目录改名备份，备份路径会写在下面。'),
+            h('div', { 'data-desk-row': '' },
+              h(DBtn, { kind: 'danger', onClick: resetData }, '清理演示数据'))),
           h('div', { 'data-desk-row': '' },
             h(DBtn, { kind: 'primary', onClick: save }, '保存'),
             msg ? h('span', { 'data-desk-note': '', 'data-ok': '1' }, msg) : null,
@@ -2114,7 +2154,7 @@ window.__ModuleLoader__.load({
             : tab === 'outline' ? h(OutlinePage, { status, reload, setAsk })
               : tab === 'study' ? h(StudyPage, { status })
                 : tab === 'run' ? h(RunPage, { status, reload })
-                  : h(SettingsPage, { status, reload }),
+                  : h(SettingsPage, { status, reload, setAsk }),
         h(AskBox, { ask, setAsk }))
     }
 
