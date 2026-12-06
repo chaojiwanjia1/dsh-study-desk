@@ -1779,8 +1779,9 @@ window.__ModuleLoader__.load({
       const player = h('div', { 'data-desk-player': '' },
         loaded ? h('iframe', {
           key: bvid + ':' + page,
-          src: 'https://player.bilibili.com/player.html?bvid=' + encodeURIComponent(bvid) + '&page=' + page + '&autoplay=0&danmaku=0&high_quality=1',
+          src: 'https://player.bilibili.com/player.html?bvid=' + encodeURIComponent(bvid) + '&page=' + page + '&autoplay=0&danmaku=0&high_quality=1&as_wide=1',
           allowFullScreen: true, scrolling: 'no', frameBorder: '0',
+          referrerPolicy: 'no-referrer',
           'data-desk-iframe': '',
         }) : h('div', { 'data-desk-cover': '' },
           h('div', { 'data-desk-cover-t': '' }, cur ? cur.title : ''),
@@ -1793,7 +1794,9 @@ window.__ModuleLoader__.load({
               key: p, active: page === p, onClick: () => setPage(p),
             }, 'P' + p)),
             h(DBtn, { kind: 'primary', onClick: done, disabled: busy }, '标记学完'),
-            h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))))
+            h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))),
+        h('div', { 'data-desk-note': '', 'data-desk-embed-tip': '' },
+          '影视 / 纪录片这类版权内容 B站 不让站外嵌播，画面会显示「无法正常播放」。点「在 B 站打开」看，回来这里记笔记，学完照样出复习卡。'))
 
       const ask = async () => {
         if (!bvid) { setAiErr('先选一条视频'); return }
