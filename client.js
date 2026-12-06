@@ -128,6 +128,7 @@ window.__ModuleLoader__.load({
 [data-desk-grow]{flex:1 1 auto;display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
 [data-desk-pane] [data-desk-row] > [data-desk-btn]{flex:0 0 auto;min-width:52px;justify-content:center;}
 [data-desk-answer] strong{font-weight:600;}
+[data-desk-ok]{color:var(--dsw-alias-label-primary,#1b1b19);}
 [data-desk-card-mini]{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:8px;font-size:12px}
 [data-desk-cover]{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:color-mix(in srgb,currentColor 8%,transparent);padding:20px;text-align:center;}
 [data-desk-cover-t]{font-size:13px;font-weight:600;}
@@ -1125,9 +1126,11 @@ window.__ModuleLoader__.load({
         action || null)
     }
     const dur = (s) => {
-      const m = Math.floor((Number(s) || 0) / 60)
-      const r = Math.round((Number(s) || 0) % 60)
-      return m + ':' + String(r).padStart(2, '0')
+      const n = Math.max(0, Math.round(Number(s) || 0))
+      const h = Math.floor(n / 3600)
+      const m = Math.floor((n % 3600) / 60)
+      const sec = n % 60
+      return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(sec).padStart(2, '0')
     }
     const STATUS = { done: '已学完', todo: '未开始', failed: '失败', skipped: '已跳过' }
 
@@ -1219,6 +1222,7 @@ window.__ModuleLoader__.load({
       const [edit, setEdit] = useState(null)
       const [tagsDraft, setTagsDraft] = useState('')
       const [busyAdd, setBusyAdd] = useState(false)
+      const [notice, setNotice] = useState('')
 
       const load = useCallback(() => {
         setLoading(true); setErr('')
@@ -1326,15 +1330,18 @@ window.__ModuleLoader__.load({
 
       const addVideo = async () => {
         const topic = (status && status.topics && status.topics[0]) || null
-        if (!topic) { setErr('先去「目录」建一个主题'); return }
         const raw = String(tagsDraft || '').trim()
-        const m = /(BV[0-9A-Za-z]{10})/.exec(raw)
-        if (!m) { setErr('没认出 BV 号：贴视频链接或 BV 号'); return }
+        if (!raw) { setErr('先贴上视频链接、分享文案或 BV 号'); return }
+        if (!/(BV[0-9A-Za-z]{10})/.test(raw) && !/b23\.tv\/[A-Za-z0-9]+/.test(raw)) {
+          setErr('没认出 BV 号：贴完整链接、b23.tv 短链或 BV 号都行'); return
+        }
         setBusyAdd(true); setErr('')
         try {
-          const r = await jpost('/pick', { topicId: topic.id, bvid: m[1] })
+          const r = await jpost('/pick', { topicId: topic ? topic.id : '', bvid: raw })
           if (r && r.ok === false) { setErr(String(r.error || '没抓下来')); return }
-          setEdit(null); setTagsDraft(''); load()
+          setEdit(null); setTagsDraft(''); setErr('')
+          setNotice((r.pick && r.pick.title ? '已加入：' + r.pick.title : '已加入') + (r.warning ? ' · ' + r.warning : ''))
+          load()
         } catch (e) { setErr(String(e.message || e)) } finally { setBusyAdd(false) }
       }
       const editor = edit ? h('div', { 'data-desk-editor': '' },
@@ -1349,7 +1356,9 @@ window.__ModuleLoader__.load({
           edit.ref ? h(DBtn, { kind: 'primary', onClick: saveTag }, '保存') : h(DBtn, { kind: 'primary', onClick: addVideo, disabled: busyAdd }, busyAdd ? '抓取中…' : '解析并加入'),
           h(DBtn, { onClick: () => { setEdit(null); setTagsDraft('') } }, '取消'))) : null
 
-      return h('div', { 'data-desk-page': '' }, head, toolbar, bulk, editor, table, pager)
+      return h('div', { 'data-desk-page': '' }, head, toolbar,
+        notice ? h('div', { 'data-desk-note': '', 'data-desk-ok': '' }, notice) : null,
+        bulk, editor, table, pager)
     }
 
     // ---- 设置（面板内）----

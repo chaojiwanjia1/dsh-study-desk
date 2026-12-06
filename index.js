@@ -1064,14 +1064,27 @@ export function apply(ctx, config) {
 
     if (req.method === 'POST' && path === '/pick') {
       const body = await readBody(req)
-      const topic = store.findTopic(home, String(body.topicId || ''))
-      if (!topic) return sendJson(res, 400, { ok: false, error: '没有这个主题' })
+      const text = String(body.bvid || body.url || '')
+      // 分享文案常是「【标题】 https://b23.tv/xxxx」，先把短链换成真实地址再认 BV
+      let bvid = (/(BV[0-9A-Za-z]{10})/.exec(text) || [])[1] || ''
+      if (!bvid) {
+        const short = (/https?:\/\/b23\.tv\/[A-Za-z0-9]+/.exec(text) || [])[0]
+        if (short) {
+          try {
+            const r = await fetch(short, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0' } })
+            const loc = r.headers.get('location') || ''
+            bvid = (/(BV[0-9A-Za-z]{10})/.exec(loc) || [])[1] || ''
+          } catch { /* 解析失败走下面的提示 */ }
+        }
+      }
+      if (!bvid) return sendJson(res, 400, { ok: false, error: '没认出 BV 号：贴完整链接、b23.tv 短链或 BV 号都行' })
+      let topic = store.findTopic(home, String(body.topicId || ''))
+      // 还没有主题就顺手建一个，别让用户先跑一趟目录页
+      if (!topic) topic = store.addTopic(home, { name: '我的学习', keywords: [] })
       if (body.action === 'remove') {
         return sendJson(res, 200, { ok: store.unpinVideo(home, topic.id, String(body.bvid || '')) })
       }
-      const m = /(BV[0-9A-Za-z]{10})/.exec(String(body.bvid || body.url || ''))
-      if (!m) return sendJson(res, 400, { ok: false, error: '没认出 BV 号' })
-      const mat = await bili.material(cfg, home, m[1], 4000)
+      const mat = await bili.material(cfg, home, bvid, 4000)
       if (!mat.ok) return sendJson(res, 200, mat)
       const hasSubtitle = Boolean(mat.subtitle?.ok && mat.subtitle?.text)
       store.pinVideo(home, topic.id, {
