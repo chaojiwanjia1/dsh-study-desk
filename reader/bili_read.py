@@ -271,19 +271,27 @@ def cmd_info(args):
     out(video_info(args.bvid.strip(), load_cred()))
 
 
-def fetch_subtitle(bvid, cid, cred):
+def subtitle_list(bvid, cid, cred):
+    """只问 wbi 版字幕列表。
+
+    不要用 x/player/v2：实测它对 BV1Rj411w71G 三次里两次空、一次返回**别的视频**的
+    AI 字幕（核能、手机评测），缓存串号；抓错内容比抓不到更糟。
+    wbi 版对 UP 上传的 CC 字幕稳定（BV1GJ411x7h7 返回 12 条，内容正确）。
+    """
     data = http_get(
-        "https://api.bilibili.com/x/player/wbi/v2?" + wbi_sign({
-            "bvid": bvid, "cid": cid,
-        }, cred),
+        "https://api.bilibili.com/x/player/wbi/v2?" + wbi_sign({"bvid": bvid, "cid": cid}, cred),
         cred,
     )
     if data.get("code") != 0:
-        return {"ok": False, "error": "取字幕列表失败：%s" % data.get("message"), "code": data.get("code")}
-    sub = (data.get("data") or {}).get("subtitle") or {}
-    lst = sub.get("subtitles") or []
+        log("字幕列表 code=%s %s" % (data.get("code"), data.get("message")))
+        return []
+    return (((data.get("data") or {}).get("subtitle") or {}).get("subtitles")) or []
+
+
+def fetch_subtitle(bvid, cid, cred):
+    lst = subtitle_list(bvid, cid, cred)
     if not lst:
-        return {"ok": False, "error": "这本视频没有字幕（up 没传 / B 站没生成）", "subtitle": None}
+        return {"ok": False, "error": "这条视频的字幕接口读不到：AI 字幕只对 B 站播放器开放，第三方接口只稳定返回 UP 上传的 CC 字幕。换一条有 CC 字幕的视频试试。", "subtitle": None}
     pick = None
     for s in lst:
         if str(s.get("lan") or "").startswith("zh"):
