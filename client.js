@@ -1396,6 +1396,7 @@ window.__ModuleLoader__.load({
       const resetData = () => {
         if (!setAsk) return
         setAsk({
+          type: 'confirm',
           title: '清理演示数据',
           note: '会把 ' + (status.home || '~/.dsh/study-desk') + ' 整个目录改名备份，然后重建空目录（模型与节奏设置会保留）。原始数据不会删，随时可以取回。',
           okText: '备份并清空',
