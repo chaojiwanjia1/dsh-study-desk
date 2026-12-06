@@ -726,11 +726,14 @@ export function apply(ctx, config) {
       // 先把整个目录改名备份，再把 config.json 放回，其余数据清空
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
       const bak = join(dirname(home), 'study-desk.bak-' + stamp)
-      let keptCfg = null
-      try {
-        const cfgPath = join(home, 'config.json')
-        if (existsSync(cfgPath)) keptCfg = readFileSync(cfgPath, 'utf8')
-      } catch { /* 读不到就不保留 */ }
+      // 保留设置与登录态，其余（主题/内容/笔记/卡片/运行记录/日志）都清掉
+      const keep = {}
+      for (const name of ['config.json', 'bili_credential.json']) {
+        try {
+          const fp = join(home, name)
+          if (existsSync(fp)) keep[name] = readFileSync(fp, 'utf8')
+        } catch { /* 读不到就不保留 */ }
+      }
       try {
         if (existsSync(home)) renameSync(home, bak)
         // 登录用的 Chrome profile 有几百 MB，且清空后要重建，不留在备份里
@@ -741,7 +744,9 @@ export function apply(ctx, config) {
       }
       try {
         mkdirSync(home, { recursive: true })
-        if (keptCfg) writeFileSync(join(home, 'config.json'), keptCfg)
+        for (const [name, text] of Object.entries(keep)) writeFileSync(join(home, name), text)
+        // 空 topics.json = 明确「清空过」，阻止首启种子重建默认主题
+        writeFileSync(join(home, 'topics.json'), JSON.stringify({ version: 1, topics: [] }))
       } catch (e) {
         return sendJson(res, 500, { ok: false, error: '目录重建失败：' + String(e && e.message || e), backup: bak })
       }
