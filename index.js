@@ -254,17 +254,18 @@ export function apply(ctx, config) {
   /** 真实校验一次凭证（60 秒缓存），「文件在」不等于「能登录」 */
   async function credentialState() {
     const now = Date.now()
-    if (credCheck.at && now - credCheck.at < 60_000) {
-      return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '' }
-    }
-    const who = await bili.whoami(cfg, home).catch(() => null)
-    credCheck = { at: now, ok: Boolean(who && who.loggedIn), uname: who?.uname || '' }
+    // 到期时间从文件里读，很便宜；不要跟着 whoami 的缓存一起被跳过
     let expiresAt = ''
     try {
       const f = bili.resolveCredPath(cfg, home)
       if (f) expiresAt = String(JSON.parse(readFileSync(f, 'utf8')).expiresAt || '')
     } catch { /* 没写过期时间就算了 */ }
     const daysLeft = expiresAt ? Math.floor((new Date(expiresAt).getTime() - Date.now()) / 86400000) : null
+    if (credCheck.at && now - credCheck.at < 60_000) {
+      return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '', expiresAt, daysLeft }
+    }
+    const who = await bili.whoami(cfg, home).catch(() => null)
+    credCheck = { at: now, ok: Boolean(who && who.loggedIn), uname: who?.uname || '' }
     return { verified: Boolean(credCheck.ok), uname: credCheck.uname || '', expiresAt, daysLeft }
   }
 

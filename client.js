@@ -1539,6 +1539,8 @@ window.__ModuleLoader__.load({
             h('div', { 'data-desk-row': '' },
               h(DBtn, { onClick: login ? startLogin : startLogin, disabled: loginBusy }, login ? '重新出码' : '用手机扫码'),
               h(DBtn, { onClick: importLogin, disabled: loginBusy }, '从「刷B站」导入')),
+            browser.open ? h('div', { 'data-desk-note': '', 'data-ok': '1' },
+              '已经在另一个 Chrome 窗口打开 B站登录页——不是你现在用的这个浏览器。在那个窗口里扫码或登录，这里会自动完成。') : null,
             h('div', { 'data-desk-note': '' }, '不登录也能看已收录的内容，但加视频、按关键词找课都要读 B站的公开信息。'),
             h('div', { 'data-desk-row': '' },
               h(DBtn, { size: 'sm', onClick: () => setManual((m) => ({ ...m, open: !m.open })) }, manual.open ? '收起「浏览器登录」' : '不用手机？从浏览器登录')),
