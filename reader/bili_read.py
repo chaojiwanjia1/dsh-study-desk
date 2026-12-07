@@ -364,6 +364,35 @@ def cmd_material(args):
     })
 
 
+
+def cmd_playurl(args):
+    """给站内播放器拿直链（durl 单文件，带音轨）。"""
+    bvid = args.bvid.strip()
+    qn = int(args.qn or 80)
+    cred = load_cred()
+    info = video_info(bvid, cred)
+    if not info.get("ok"):
+        out(info)
+        return
+    url = "https://api.bilibili.com/x/player/wbi/playurl?" + wbi_sign({
+        "bvid": bvid, "cid": info["cid"], "fnval": 1, "fnver": 0, "qn": qn, "fourk": 1,
+    }, cred)
+    d = http_get(url, cred)
+    if d.get("code") != 0:
+        die("取播放地址失败：%s" % d.get("message"), code=d.get("code"))
+    data = d.get("data") or {}
+    durl = data.get("durl") or []
+    out({
+        "ok": True,
+        "cid": info["cid"],
+        "quality": data.get("quality"),
+        "accept": data.get("accept_quality") or [],
+        "urls": [x.get("url") for x in durl if x.get("url")],
+        "size": sum(int(x.get("size") or 0) for x in durl),
+        "duration": info.get("duration"),
+    })
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -387,6 +416,11 @@ def main():
     s = sub.add_parser("subtitle")
     s.add_argument("--bvid", required=True)
     s.set_defaults(fn=cmd_subtitle)
+
+    s = sub.add_parser("playurl")
+    s.add_argument("--bvid", required=True)
+    s.add_argument("--qn", type=int, default=80)
+    s.set_defaults(fn=cmd_playurl)
 
     s = sub.add_parser("material")
     s.add_argument("--bvid", required=True)

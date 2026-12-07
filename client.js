@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
 [data-desk-nav-t]{font-size:12px;line-height:16px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
 [data-desk-player]{border:1px solid color-mix(in srgb,currentColor 12%,transparent);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;}
 [data-desk-iframe]{width:100%;aspect-ratio:16/9;border:0;display:block;background:#000;}
+[data-desk-video]{width:100%;aspect-ratio:16/9;display:block;background:#000;}
 [data-desk-choices]{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto;margin:4px 0}
 [data-desk-choices] > [data-desk-btn]{justify-content:flex-start;text-align:left}
 [data-desk-unit-items]{display:flex;flex-direction:column;gap:2px;margin-top:4px}
@@ -1708,6 +1709,8 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [page, setPage] = useState(1)
       const [loaded, setLoaded] = useState(false)
+      const [qn, setQn] = useState(80)
+      const [vidErr, setVidErr] = useState('')
       const [cardsScope, setCardsScope] = useState('mine')
       const [pane, setPane] = useState('note')
       const [aiMode, setAiMode] = useState('plain')
@@ -1777,12 +1780,13 @@ window.__ModuleLoader__.load({
         h('span', { 'data-desk-note': '' }, (v.status === 'watched' ? '已看完 · ' : '') + dur(v.duration)))))
 
       const player = h('div', { 'data-desk-player': '' },
-        loaded ? h('iframe', {
-          key: bvid + ':' + page,
-          src: 'https://player.bilibili.com/player.html?bvid=' + encodeURIComponent(bvid) + '&page=' + page + '&autoplay=0&danmaku=0&high_quality=1&as_wide=1',
-          allowFullScreen: true, scrolling: 'no', frameBorder: '0',
-          referrerPolicy: 'no-referrer',
-          'data-desk-iframe': '',
+        loaded ? h('video', {
+          key: bvid + ':' + qn,
+          controls: true,
+          playsInline: true,
+          src: '/api/bili-study/media?bvid=' + encodeURIComponent(bvid) + '&qn=' + qn,
+          'data-desk-video': '',
+          onError: () => setVidErr('取不到播放地址：可能是版权内容（影视/纪录片）或这条只对大会员开放高清。换 360P 试试，或点「在 B 站打开」。'),
         }) : h('div', { 'data-desk-cover': '' },
           h('div', { 'data-desk-cover-t': '' }, cur ? cur.title : ''),
           h('div', { 'data-desk-note': '' }, '播放器来自 B 站官方嵌入，不是搬运的视频。载入后不显示推荐流。'),
@@ -1793,10 +1797,13 @@ window.__ModuleLoader__.load({
             (cur && cur.parts ? Array.from({ length: cur.parts }, (_, i) => i + 1) : [1]).map((p) => h(DChip, {
               key: p, active: page === p, onClick: () => setPage(p),
             }, 'P' + p)),
+            h(DChip, { active: qn === 80, onClick: () => { setQn(80); setVidErr(''); setLoaded(false) } }, '1080P'),
+            h(DChip, { active: qn === 16, onClick: () => { setQn(16); setVidErr(''); setLoaded(false) } }, '360P'),
             h(DBtn, { kind: 'primary', onClick: done, disabled: busy }, '标记学完'),
             h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))),
+        vidErr ? h('div', { 'data-desk-note': '', 'data-err': '1' }, vidErr) : null,
         h('div', { 'data-desk-note': '', 'data-desk-embed-tip': '' },
-          '影视 / 纪录片这类版权内容 B站 不让站外嵌播，画面会显示「无法正常播放」。点「在 B 站打开」看，回来这里记笔记，学完照样出复习卡。'))
+          '站内播放用的是你已登录的凭证，切清晰度不会再要求登录；拿不到地址说明这条本身不开放（版权内容 / 大会员画质）。'))
 
       const ask = async () => {
         if (!bvid) { setAiErr('先选一条视频'); return }

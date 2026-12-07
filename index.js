@@ -18,6 +18,8 @@ const z = hostDeps.z
 const defineTool = hostDeps.defineTool
 
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -932,6 +934,41 @@ export function apply(ctx, config) {
       } catch (e) {
         return sendJson(res, 400, { ok: false, error: String(e?.message ?? e) })
       }
+    }
+
+
+    // 站内播放：代理 B 站 的 durl 直链，注入 UA/Referer（浏览器自己发会被 403）
+    if (req.method === 'GET' && path === '/media') {
+      const bvid = String(url.searchParams.get('bvid') || '').trim()
+      const qn = Number(url.searchParams.get('qn') || 80)
+      if (!bvid) return sendJson(res, 400, { ok: false, error: '缺 bvid' })
+      const r = await bili.playurl(cfg, home, bvid, qn)
+      if (!r || r.ok === false || !(r.urls || []).length) {
+        return sendJson(res, 502, { ok: false, error: (r && r.error) || '没取到播放地址' })
+      }
+      const target = r.urls[0]
+      const headers = {
+        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+        referer: 'https://www.bilibili.com/',
+      }
+      if (req.headers.range) headers.range = req.headers.range
+      let upstream
+      try {
+        upstream = await fetch(target, { headers })
+      } catch (e) {
+        return sendJson(res, 502, { ok: false, error: '连不上视频源：' + String(e && e.message || e) })
+      }
+      if (!upstream.ok || !upstream.body) {
+        return sendJson(res, 502, { ok: false, error: '视频源返回 ' + upstream.status })
+      }
+      const pass = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']
+      const out = {}
+      for (const k of pass) { const v = upstream.headers.get(k); if (v) out[k] = v }
+      if (!out['accept-ranges']) out['accept-ranges'] = 'bytes'
+      res.writeHead(upstream.status === 206 ? 206 : 200, out)
+      // 用 pipeline 管销毁：手写 cancel 会撞上 ReadableStream is locked 并把进程带崩
+      pipeline(Readable.fromWeb(upstream.body), res).catch(() => {})
+      return
     }
 
     if (req.method === 'GET' && path === '/log') {
