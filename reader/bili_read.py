@@ -374,17 +374,58 @@ def cmd_playurl(args):
     if not info.get("ok"):
         out(info)
         return
+    mode = getattr(args, "mode", "durl") or "durl"
+    fnval = 4048 if mode == "dash" else 1
     url = "https://api.bilibili.com/x/player/wbi/playurl?" + wbi_sign({
-        "bvid": bvid, "cid": info["cid"], "fnval": 1, "fnver": 0, "qn": qn, "fourk": 1,
+        "bvid": bvid, "cid": info["cid"], "fnval": fnval, "fnver": 0, "qn": qn, "fourk": 1,
     }, cred)
     d = http_get(url, cred)
     if d.get("code") != 0:
         die("取播放地址失败：%s" % d.get("message"), code=d.get("code"))
     data = d.get("data") or {}
+    if mode == "dash":
+        dash = data.get("dash") or {}
+        vids = dash.get("video") or []
+        aids = dash.get("audio") or []
+        if not vids:
+            die("这条没有 DASH 流", code=data.get("quality"))
+        # 选最接近请求 qn 且不超过它的那一档
+        pick = None
+        for v in vids:
+            if v.get("id") <= qn and (pick is None or v["id"] > pick["id"]):
+                pick = v
+        pick = pick or vids[0]
+        sb = pick.get("SegmentBase") or pick.get("segment_base") or {}
+
+        def base_of(x):
+            sb2 = x.get("SegmentBase") or x.get("segment_base") or {}
+            return {
+                "id": x.get("id"),
+                "codecs": x.get("codecs"),
+                "width": x.get("width"),
+                "height": x.get("height"),
+                "bandwidth": int(x.get("bandwidth") or 0),
+                "url": x.get("baseUrl") or x.get("base_url"),
+                "init": sb2.get("Initialization") or sb2.get("initialization"),
+                "index": sb2.get("indexRange") or sb2.get("index_range"),
+            }
+
+        out({
+            "ok": True,
+            "cid": info["cid"],
+            "mode": "dash",
+            "quality": pick.get("id"),
+            "accept": sorted({v.get("id") for v in vids}, reverse=True),
+            "video": base_of(pick),
+            "audio": base_of(aids[0]) if aids else None,
+            "duration": int(dash.get("duration") or info.get("duration") or 0),
+        })
+        return
     durl = data.get("durl") or []
     out({
         "ok": True,
         "cid": info["cid"],
+        "mode": "durl",
         "quality": data.get("quality"),
         "accept": data.get("accept_quality") or [],
         "urls": [x.get("url") for x in durl if x.get("url")],
@@ -420,6 +461,7 @@ def main():
     s = sub.add_parser("playurl")
     s.add_argument("--bvid", required=True)
     s.add_argument("--qn", type=int, default=80)
+    s.add_argument("--mode", choices=["durl", "dash"], default="durl")
     s.set_defaults(fn=cmd_playurl)
 
     s = sub.add_parser("material")

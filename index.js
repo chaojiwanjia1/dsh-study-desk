@@ -937,8 +937,100 @@ export function apply(ctx, config) {
     }
 
 
-    // 站内播放：代理 B 站 的 durl 直链，注入 UA/Referer（浏览器自己发会被 403）
+    // 站内播放：代理 B 站 的 durl / DASH 分轨直链，注入 UA/Referer（浏览器自己发会被 403）
+    const mediaCache = new Map()
+    const dashOf = async (bvid, qn) => {
+      const key = bvid + ':' + qn
+      const hit = mediaCache.get(key)
+      if (hit && Date.now() - hit.at < 60_000) return hit.data
+      const r = await bili.playurl(cfg, home, bvid, qn, 'dash')
+      mediaCache.set(key, { at: Date.now(), data: r })
+      return r
+    }
+
+    if (req.method === 'GET' && path === '/vendor/dash.js') {
+      const file = join(import.meta.dirname || '', 'vendor', 'dash.all.min.js')
+      let body = ''
+      try { body = readFileSync(file, 'utf8') } catch { body = '' }
+      if (!body) return sendJson(res, 404, { ok: false, error: '没找到 dash.js' })
+      res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' })
+      return res.end(body)
+    }
+
+    if (req.method === 'GET' && path === '/mpd') {
+      const bvid = String(url.searchParams.get('bvid') || '').trim()
+      const qn = Number(url.searchParams.get('qn') || 80)
+      if (!bvid) return sendJson(res, 400, { ok: false, error: '缺 bvid' })
+      const r = await dashOf(bvid, qn)
+      if (!r || r.ok === false || !r.video) return sendJson(res, 502, { ok: false, error: (r && r.error) || '没取到 DASH 流' })
+      const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      const vurl = '/api/bili-study/media?bvid=' + encodeURIComponent(bvid) + '&qn=' + qn + '&track=video'
+      const aurl = '/api/bili-study/media?bvid=' + encodeURIComponent(bvid) + '&qn=' + qn + '&track=audio'
+      const v = r.video
+      const a = r.audio
+      const xml = '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" type="static" mediaPresentationDuration="PT' + r.duration + 'S" minBufferTime="PT2S">' +
+        '<Period start="PT0S">' +
+        '<AdaptationSet mimeType="video/mp4" segmentAlignment="true" startWithSAP="1" subsegmentAlignment="true" subsegmentStartsWithSAP="1">' +
+        '<Representation id="' + v.id + '" codecs="' + esc(v.codecs) + '" bandwidth="' + (v.bandwidth || 0) + '" width="' + v.width + '" height="' + v.height + '">' +
+        '<BaseURL>' + esc(vurl) + '</BaseURL>' +
+        '<SegmentBase indexRange="' + esc(v.index) + '"><Initialization range="' + esc(v.init) + '"/></SegmentBase>' +
+        '</Representation></AdaptationSet>' +
+        (a
+          ? '<AdaptationSet mimeType="audio/mp4" segmentAlignment="true" startWithSAP="1">' +
+            '<Representation id="' + a.id + '" codecs="' + esc(a.codecs) + '" bandwidth="' + (a.bandwidth || 0) + '">' +
+            '<BaseURL>' + esc(aurl) + '</BaseURL>' +
+            '<SegmentBase indexRange="' + esc(a.index) + '"><Initialization range="' + esc(a.init) + '"/></SegmentBase>' +
+            '</Representation></AdaptationSet>'
+          : '') +
+        '</Period></MPD>'
+      res.writeHead(200, { 'content-type': 'application/dash+xml; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(xml)
+    }
+
     if (req.method === 'GET' && path === '/media') {
+      const bvid0 = String(url.searchParams.get('bvid') || '').trim()
+      const qn0 = Number(url.searchParams.get('qn') || 80)
+      if (!bvid0) return sendJson(res, 400, { ok: false, error: '缺 bvid' })
+      const track = String(url.searchParams.get('track') || '')
+      let target = ''
+      if (track) {
+        const r = await dashOf(bvid0, qn0)
+        const one = track === 'audio' ? r && r.audio : r && r.video
+        if (!one || !one.url) return sendJson(res, 502, { ok: false, error: '这条没有 ' + track + ' 流' })
+        target = one.url
+      }
+      const headers = {
+        'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
+        referer: 'https://www.bilibili.com/',
+      }
+      if (req.headers.range) headers.range = req.headers.range
+      if (!target) {
+        const r = await bili.playurl(cfg, home, bvid0, qn0)
+        if (!r || r.ok === false || !(r.urls || []).length) {
+          return sendJson(res, 502, { ok: false, error: (r && r.error) || '没取到播放地址' })
+        }
+        target = r.urls[0]
+      }
+      let upstream
+      try {
+        upstream = await fetch(target, { headers })
+      } catch (e) {
+        return sendJson(res, 502, { ok: false, error: '连不上视频源：' + String(e && e.message || e) })
+      }
+      if (!upstream.ok || !upstream.body) {
+        return sendJson(res, 502, { ok: false, error: '视频源返回 ' + upstream.status })
+      }
+      const pass = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag']
+      const out = {}
+      for (const k of pass) { const v2 = upstream.headers.get(k); if (v2) out[k] = v2 }
+      if (!out['accept-ranges']) out['accept-ranges'] = 'bytes'
+      res.writeHead(upstream.status === 206 ? 206 : 200, out)
+      pipeline(Readable.fromWeb(upstream.body), res).catch(() => {})
+      return
+    }
+
+    if (false) {
       const bvid = String(url.searchParams.get('bvid') || '').trim()
       const qn = Number(url.searchParams.get('qn') || 80)
       if (!bvid) return sendJson(res, 400, { ok: false, error: '缺 bvid' })

@@ -43,7 +43,8 @@
     "NOTICE.md",
     "CHANGELOG.md",
     "locale/*.json",
-    "icon.svg"
+    "icon.svg",
+    "vendor/*.js"
   ],
   "engines": {
     "dsh": ">=0.1.7-rc.1",

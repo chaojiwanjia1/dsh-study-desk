@@ -1105,7 +1105,7 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 组件基元（只用宿主 token，不引第三方组件库）----
-    const { useState, useEffect, useCallback, useMemo } = React
+    const { useState, useEffect, useCallback, useMemo, useRef } = React
 
     function DBtn({ children, onClick, kind, disabled, title }) {
       return h('button', {
@@ -1160,6 +1160,20 @@ window.__ModuleLoader__.load({
     }
 
     // ---- 数据 ----
+    let dashPromise = null
+    function loadDash() {
+      if (window.dashjs) return Promise.resolve()
+      if (dashPromise) return dashPromise
+      dashPromise = new Promise((resolve, reject) => {
+        const el = document.createElement('script')
+        el.src = '/api/bili-study/vendor/dash.js'
+        el.onload = () => resolve()
+        el.onerror = () => { dashPromise = null; reject(new Error('load fail')) }
+        document.head.appendChild(el)
+      })
+      return dashPromise
+    }
+
     function useStatus() {
       const [s, setS] = useState(null)
       const [err, setErr] = useState('')
@@ -1709,7 +1723,8 @@ window.__ModuleLoader__.load({
       const [err, setErr] = useState('')
       const [page, setPage] = useState(1)
       const [loaded, setLoaded] = useState(false)
-      const [qn, setQn] = useState(80)
+      const [qn, setQn] = useState(120)
+      const vidRef = useRef(null)
       const [vidErr, setVidErr] = useState('')
       const [cardsScope, setCardsScope] = useState('mine')
       const [pane, setPane] = useState('note')
@@ -1779,14 +1794,33 @@ window.__ModuleLoader__.load({
         h('span', { 'data-desk-nav-t': '' }, v.title || v.bvid),
         h('span', { 'data-desk-note': '' }, (v.status === 'watched' ? '已看完 · ' : '') + dur(v.duration)))))
 
+      useEffect(() => {
+        const el = vidRef.current
+        if (!loaded || !el) return
+        let player = null
+        let dead = false
+        loadDash().then(() => {
+          if (dead || !window.dashjs || !vidRef.current) return
+          try {
+            player = window.dashjs.MediaPlayer().create()
+            player.initialize(vidRef.current, '/api/bili-study/mpd?bvid=' + encodeURIComponent(bvid) + '&qn=' + qn, true)
+            setVidErr('')
+          } catch (e) {
+            setVidErr('播放器起不来：' + String(e && e.message || e))
+          }
+        }).catch(() => setVidErr('dash.js 没加载上，刷新一下再试'))
+        return () => {
+          dead = true
+          try { if (player) player.reset() } catch {}
+        }
+      }, [loaded, bvid, qn])
+
       const player = h('div', { 'data-desk-player': '' },
         loaded ? h('video', {
-          key: bvid + ':' + qn,
           controls: true,
           playsInline: true,
-          src: '/api/bili-study/media?bvid=' + encodeURIComponent(bvid) + '&qn=' + qn,
+          ref: vidRef,
           'data-desk-video': '',
-          onError: () => setVidErr('取不到播放地址：可能是版权内容（影视/纪录片）或这条只对大会员开放高清。换 360P 试试，或点「在 B 站打开」。'),
         }) : h('div', { 'data-desk-cover': '' },
           h('div', { 'data-desk-cover-t': '' }, cur ? cur.title : ''),
           h('div', { 'data-desk-note': '' }, '播放器来自 B 站官方嵌入，不是搬运的视频。载入后不显示推荐流。'),
@@ -1797,8 +1831,10 @@ window.__ModuleLoader__.load({
             (cur && cur.parts ? Array.from({ length: cur.parts }, (_, i) => i + 1) : [1]).map((p) => h(DChip, {
               key: p, active: page === p, onClick: () => setPage(p),
             }, 'P' + p)),
-            h(DChip, { active: qn === 80, onClick: () => { setQn(80); setVidErr(''); setLoaded(false) } }, '1080P'),
-            h(DChip, { active: qn === 16, onClick: () => { setQn(16); setVidErr(''); setLoaded(false) } }, '360P'),
+            h(DChip, { active: qn === 120, onClick: () => setQn(120) }, '4K'),
+            h(DChip, { active: qn === 80, onClick: () => setQn(80) }, '1080P'),
+            h(DChip, { active: qn === 64, onClick: () => setQn(64) }, '720P'),
+            h(DChip, { active: qn === 16, onClick: () => setQn(16) }, '360P'),
             h(DBtn, { kind: 'primary', onClick: done, disabled: busy }, '标记学完'),
             h(DBtn, { onClick: () => window.open('https://www.bilibili.com/video/' + bvid, '_blank') }, '在 B 站打开'))),
         vidErr ? h('div', { 'data-desk-note': '', 'data-err': '1' }, vidErr) : null,
